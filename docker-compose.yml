@@ -1,0 +1,9 @@
+name: hunters-arsenal
+
+services:
+  app:
+    image: ghcr.io/fazuh/hunters-arsenal:latest
+    build: .
+    ports:
+      - ${HTTP_BIND:-127.0.0.1:8080}:8080
+    restart: unless-stopped

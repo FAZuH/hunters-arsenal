@@ -1,0 +1,10 @@
+target/
+logs/
+.git/
+.github/
+docs/
+dev.sh
+docker-compose.yml
+Dockerfile
+.dockerignore
+.gitignore
