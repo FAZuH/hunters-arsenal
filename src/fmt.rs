@@ -7,10 +7,38 @@ pub fn format_chance(probability: f64) -> String {
 
 /// Formats a probability as `1 in N`, with `N` rounded to two decimals and
 /// thousands-separated, mirroring the bot's `round(Decimal(1 / p), 2)`
-/// rendered with `{:,}`.
+/// rendered with `{:,}`. A zero probability renders as `∞`.
 pub fn format_one_in_n(probability: f64) -> String {
+    if probability <= 0.0 {
+        return "∞".to_string();
+    }
     let n = (1.0 / probability * 100.0).round() / 100.0;
     format_with_thousands(n)
+}
+
+/// Formats a probability interval as `lo – hi`, e.g. `0.80% – 1.20%`.
+pub fn format_chance_range(lower: f64, upper: f64) -> String {
+    format!("{} – {}", format_chance(lower), format_chance(upper))
+}
+
+/// Formats a count with two decimals and comma thousands separators, e.g.
+/// `1,234.56`. Used for expected drop counts.
+pub fn format_count(value: f64) -> String {
+    format_with_thousands(value)
+}
+
+/// Renders a non-negative integer with comma thousands separators, e.g.
+/// `12,345`. Used for kill counts.
+pub fn format_integer(value: u64) -> String {
+    let digits = value.to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+    grouped
 }
 
 /// Renders a non-negative f64 with two decimals and comma thousands
@@ -52,6 +80,25 @@ mod tests {
     }
 
     #[test]
+    fn range_renders_both_bounds() {
+        assert_eq!(format_chance_range(0.008, 0.012), "0.80% – 1.20%");
+    }
+
+    #[test]
+    fn count_groups_thousands() {
+        assert_eq!(format_count(1234.56), "1,234.56");
+        assert_eq!(format_count(12.5), "12.50");
+    }
+
+    #[test]
+    fn integer_groups_thousands() {
+        assert_eq!(format_integer(0), "0");
+        assert_eq!(format_integer(999), "999");
+        assert_eq!(format_integer(1_000), "1,000");
+        assert_eq!(format_integer(12_345_678), "12,345,678");
+    }
+
+    #[test]
     fn one_in_n_for_even_odds() {
         assert_eq!(format_one_in_n(0.5), "2.00");
     }
@@ -74,6 +121,12 @@ mod tests {
     #[test]
     fn one_in_n_for_certain_event() {
         assert_eq!(format_one_in_n(1.0), "1.00");
+    }
+
+    #[test]
+    fn one_in_n_for_zero_probability() {
+        // Boundary: zero must not panic on the thousands splitter.
+        assert_eq!(format_one_in_n(0.0), "∞");
     }
 
     #[test]

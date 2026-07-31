@@ -2,7 +2,8 @@ use dioxus::prelude::*;
 use dioxus_router::components::Link;
 
 use crate::route::Route;
-use crate::state::{AppState, Theme};
+use crate::state::AppState;
+use crate::state::Theme;
 
 #[component]
 pub fn TopBar() -> Element {

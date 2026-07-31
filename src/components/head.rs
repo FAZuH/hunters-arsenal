@@ -9,10 +9,10 @@ static FONT_BOLD: Asset = asset!("/assets/fonts/JetBrainsMono-Bold.woff2");
 #[component]
 pub fn Head() -> Element {
     rsx! {
-        document::Title { "Hunter Arsenal · Wynncraft roll & drop calculators" }
+        document::Title { "Hunter Arsenal · Wynncraft roll, drop & statistics calculators" }
         document::Meta {
             name: "description",
-            content: "Crafted roll probability and ingredient drop chance calculators for Wynncraft.",
+            content: "Crafted roll probability, drop chance, drop confidence, drop distribution, and kill counter calculators for Wynncraft.",
         }
         document::Meta {
             property: "og:title",
@@ -20,7 +20,7 @@ pub fn Head() -> Element {
         }
         document::Meta {
             property: "og:description",
-            content: "Crafted roll probability and ingredient drop chance calculators for Wynncraft.",
+            content: "Crafted roll probability, drop chance, drop confidence, drop distribution, and kill counter calculators for Wynncraft.",
         }
         document::Meta {
             property: "og:type",

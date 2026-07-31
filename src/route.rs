@@ -1,10 +1,11 @@
 use dioxus::prelude::*;
-use dioxus_router::components::Outlet;
 use dioxus_router::Routable;
+use dioxus_router::components::Outlet;
 
 use crate::components::*;
 use crate::pages::*;
-use crate::state::{AppState, Theme};
+use crate::state::AppState;
+use crate::state::Theme;
 
 #[derive(Routable, Clone, PartialEq)]
 pub enum Route {
@@ -15,6 +16,12 @@ pub enum Route {
     Crafting {},
     #[route("/drop-chance")]
     DropChance {},
+    #[route("/drop-confidence")]
+    Confidence {},
+    #[route("/drop-distribution")]
+    DropDistribution {},
+    #[route("/kill-counter")]
+    KillCounter {},
 }
 
 #[component]
@@ -36,10 +43,10 @@ fn Layout() -> Element {
                 } catch(e) { dioxus.send('dark'); }
             "#;
             let mut eval = document::eval(js);
-            if let Ok(saved) = eval.recv::<String>().await {
-                if saved == "light" {
-                    app_state.theme.set(Theme::Light);
-                }
+            if let Ok(saved) = eval.recv::<String>().await
+                && saved == "light"
+            {
+                app_state.theme.set(Theme::Light);
             }
         });
     });

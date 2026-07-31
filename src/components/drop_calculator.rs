@@ -1,6 +1,7 @@
 use dioxus::prelude::*;
 
 use crate::fmt;
+use crate::input::parse_optional_i64;
 use crate::wynn::IngredientDropProbability;
 use crate::wynn::parse_base_chance;
 
@@ -9,18 +10,6 @@ enum DropOutcome {
     Empty,
     Invalid(String),
     Ready(IngredientDropProbability),
-}
-
-/// Parses an optional integer field: empty means zero, anything else must be
-/// a whole number.
-fn parse_optional_i64(value: &str, name: &str) -> Result<i64, String> {
-    let value = value.trim();
-    if value.is_empty() {
-        return Ok(0);
-    }
-    value
-        .parse::<i64>()
-        .map_err(|_| format!("{name} must be a whole number"))
 }
 
 #[component]

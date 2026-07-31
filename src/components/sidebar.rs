@@ -35,6 +35,17 @@ pub fn Sidebar() -> Element {
                 NavLink { to: Route::Home {}, href: "/", label: "Home" }
                 NavLink { to: Route::Crafting {}, href: "/crafting", label: "Crafting" }
                 NavLink { to: Route::DropChance {}, href: "/drop-chance", label: "Drop chance" }
+                NavLink {
+                    to: Route::Confidence {},
+                    href: "/drop-confidence",
+                    label: "Drop confidence",
+                }
+                NavLink {
+                    to: Route::DropDistribution {},
+                    href: "/drop-distribution",
+                    label: "Drop distribution",
+                }
+                NavLink { to: Route::KillCounter {}, href: "/kill-counter", label: "Kill counter" }
             }
             div {
                 class: "px-3 py-3 border-t border-hairline shrink-0",

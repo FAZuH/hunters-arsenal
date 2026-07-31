@@ -1,6 +1,7 @@
 mod app;
 mod components;
 mod fmt;
+mod input;
 mod pages;
 mod route;
 mod state;
