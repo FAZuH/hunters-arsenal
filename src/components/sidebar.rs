@@ -50,7 +50,7 @@ pub fn Sidebar() -> Element {
             div {
                 class: "px-3 py-3 border-t border-hairline shrink-0",
                 a {
-                    href: "https://github.com/FAZuH/fazuh-wynn-site",
+                    href: "https://github.com/FAZuH/hunters-arsenal",
                     target: "_blank",
                     rel: "noopener noreferrer",
                     class: "flex items-center gap-2 text-xs text-mute hover:text-ink transition-colors",

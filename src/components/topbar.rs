@@ -49,7 +49,7 @@ pub fn TopBar() -> Element {
                 }
             }
             a {
-                href: "https://github.com/FAZuH/fazuh-wynn-site",
+                href: "https://github.com/FAZuH/hunters-arsenal",
                 target: "_blank",
                 rel: "noopener noreferrer",
                 class: "flex items-center justify-center w-8 h-8 text-mute hover:text-ink",

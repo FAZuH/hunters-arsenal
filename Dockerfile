@@ -1,6 +1,6 @@
 # Build stage
 FROM rust:1.88-slim-trixie AS build
-LABEL org.opencontainers.image.source="https://github.com/FAZuH/fazuh-wynn-site"
+LABEL org.opencontainers.image.source="https://github.com/FAZuH/hunters-arsenal"
 
 # Install system dependencies
 RUN apt-get update && \

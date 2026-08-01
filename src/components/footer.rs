@@ -9,7 +9,7 @@ pub fn Footer() -> Element {
                 class: "py-6 flex flex-col sm:flex-row justify-between gap-2 text-xs text-mute",
                 span { "Hunter Arsenal \u{2014} not affiliated with Wynncraft." }
                 a {
-                    href: "https://github.com/FAZuH/fazuh-wynn-site",
+                    href: "https://github.com/FAZuH/hunters-arsenal",
                     target: "_blank",
                     rel: "noopener noreferrer",
                     class: "hover:text-ink transition-colors",
