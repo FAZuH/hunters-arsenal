@@ -9,7 +9,17 @@ use super::rarity_rates::closest_tier;
 use super::rarity_rates::tiers_within_interval;
 
 /// Requested confidence level, mapped to a standard-normal z-score.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumIter)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    strum::Display,
+    strum::EnumIter,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum ConfidenceLevel {
     #[strum(serialize = "90%")]
     Ninety,

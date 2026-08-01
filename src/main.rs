@@ -3,6 +3,7 @@ mod components;
 mod fmt;
 mod input;
 mod pages;
+mod persist;
 mod route;
 mod state;
 mod wynn;

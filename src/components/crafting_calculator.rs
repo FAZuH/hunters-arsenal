@@ -1,9 +1,11 @@
 use dioxus::prelude::*;
 
 use crate::components::NumberInput;
+use crate::components::ResetButton;
 use crate::components::SegmentedControl;
 use crate::fmt;
 use crate::input::CalcOutcome;
+use crate::persist;
 use crate::wynn::CraftedRollProbability;
 use crate::wynn::DistributionView;
 use crate::wynn::IngredientField;
@@ -11,7 +13,7 @@ use crate::wynn::IngredientField;
 const MAX_INGREDIENTS: usize = 6;
 const MAX_TABLE_ROWS: usize = 500;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct RowInput {
     min: String,
     max: String,
@@ -44,14 +46,17 @@ fn parse_row(index: usize, row: &RowInput) -> Result<Option<IngredientField>, St
 
 #[component]
 pub fn CraftingCalculator() -> Element {
-    let mut rows = use_signal(|| {
-        vec![
-            RowInput::default(),
-            RowInput::default(),
-            RowInput::default(),
-        ]
+    let mut rows = persist::use_stored("ha-craft-rows", vec![RowInput::default(); 3]);
+    let mut mode = persist::use_stored("ha-craft-mode", DistributionView::Distribution);
+
+    use_effect(move || {
+        let mut current = rows.write();
+        if current.is_empty() {
+            *current = vec![RowInput::default(); 3];
+        } else if current.len() > MAX_INGREDIENTS {
+            current.truncate(MAX_INGREDIENTS);
+        }
     });
-    let mut mode = use_signal(|| DistributionView::Distribution);
 
     let outcome = use_memo(move || {
         let mut fields = Vec::new();
@@ -88,6 +93,19 @@ pub fn CraftingCalculator() -> Element {
 
             div {
                 class: "border border-hairline bg-surface-card p-4 sm:p-6",
+                div {
+                    class: "flex items-center justify-between gap-3 mb-4",
+                    span {
+                        class: "text-xs text-ash",
+                        "values are saved in this browser"
+                    }
+                    ResetButton {
+                        onclick: move |_| {
+                            rows.set(vec![RowInput::default(); 3]);
+                            mode.set(DistributionView::Distribution);
+                        },
+                    }
+                }
                 div {
                     class: "grid grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.5rem] gap-x-2 gap-y-2 items-center",
                     span { class: "text-xs text-mute", "#" }

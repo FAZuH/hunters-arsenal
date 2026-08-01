@@ -2,11 +2,13 @@ use dioxus::prelude::*;
 use strum::IntoEnumIterator;
 
 use crate::components::FieldInput;
+use crate::components::ResetButton;
 use crate::components::SegmentedControl;
 use crate::fmt;
 use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
 use crate::input::parse_required_u64;
+use crate::persist;
 use crate::wynn::BaseDropConfidence;
 use crate::wynn::BaseDropConfidenceError;
 use crate::wynn::ConfidenceLevel;
@@ -30,11 +32,11 @@ fn error_message(error: BaseDropConfidenceError, kills: u64, drops: u64) -> Stri
 
 #[component]
 pub fn ConfidenceCalculator() -> Element {
-    let mut loot_bonus = use_signal(String::new);
-    let mut loot_quality = use_signal(String::new);
-    let mut kills = use_signal(String::new);
-    let mut drops = use_signal(String::new);
-    let mut level = use_signal(|| ConfidenceLevel::NinetyFive);
+    let mut loot_bonus = persist::use_stored("ha-conf-bonus", String::new());
+    let mut loot_quality = persist::use_stored("ha-conf-quality", String::new());
+    let mut kills = persist::use_stored("ha-conf-kills", String::new());
+    let mut drops = persist::use_stored("ha-conf-drops", String::new());
+    let mut level = persist::use_stored("ha-conf-level", ConfidenceLevel::NinetyFive);
 
     let outcome = use_memo(move || {
         if loot_bonus.read().trim().is_empty()
@@ -88,6 +90,22 @@ pub fn ConfidenceCalculator() -> Element {
 
             div {
                 class: "border border-hairline bg-surface-card p-4 sm:p-6",
+                div {
+                    class: "flex items-center justify-between gap-3 mb-4",
+                    span {
+                        class: "text-xs text-ash",
+                        "values are saved in this browser"
+                    }
+                    ResetButton {
+                        onclick: move |_| {
+                            loot_bonus.set(String::new());
+                            loot_quality.set(String::new());
+                            kills.set(String::new());
+                            drops.set(String::new());
+                            level.set(ConfidenceLevel::NinetyFive);
+                        },
+                    }
+                }
                 div {
                     class: "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
                     FieldInput {

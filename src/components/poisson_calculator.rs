@@ -1,11 +1,13 @@
 use dioxus::prelude::*;
 
 use crate::components::FieldInput;
+use crate::components::ResetButton;
 use crate::components::SegmentedControl;
 use crate::fmt;
 use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
 use crate::input::parse_positive_kills;
+use crate::persist;
 use crate::wynn::DistributionView;
 use crate::wynn::DropCountBinomial;
 use crate::wynn::DropCountPoisson;
@@ -14,7 +16,7 @@ use crate::wynn::parse_base_chance;
 
 const MAX_TABLE_ROWS: usize = 500;
 
-#[derive(Clone, Copy, PartialEq, Eq, strum::Display)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::Display, serde::Serialize, serde::Deserialize)]
 enum Method {
     Poisson,
     #[strum(serialize = "Exact binomial")]
@@ -31,12 +33,12 @@ fn chance_header(view: DistributionView) -> &'static str {
 
 #[component]
 pub fn PoissonCalculator() -> Element {
-    let mut base_chance = use_signal(String::new);
-    let mut loot_bonus = use_signal(String::new);
-    let mut loot_quality = use_signal(String::new);
-    let mut kills = use_signal(String::new);
-    let mut method = use_signal(|| Method::Poisson);
-    let mut view = use_signal(|| DistributionView::Distribution);
+    let mut base_chance = persist::use_stored("ha-poisson-base", String::new());
+    let mut loot_bonus = persist::use_stored("ha-poisson-bonus", String::new());
+    let mut loot_quality = persist::use_stored("ha-poisson-quality", String::new());
+    let mut kills = persist::use_stored("ha-poisson-kills", String::new());
+    let mut method = persist::use_stored("ha-poisson-method", Method::Poisson);
+    let mut view = persist::use_stored("ha-poisson-view", DistributionView::Distribution);
 
     let outcome = use_memo(move || {
         if base_chance.read().trim().is_empty()
@@ -83,6 +85,23 @@ pub fn PoissonCalculator() -> Element {
 
             div {
                 class: "border border-hairline bg-surface-card p-4 sm:p-6",
+                div {
+                    class: "flex items-center justify-between gap-3 mb-4",
+                    span {
+                        class: "text-xs text-ash",
+                        "values are saved in this browser"
+                    }
+                    ResetButton {
+                        onclick: move |_| {
+                            base_chance.set(String::new());
+                            loot_bonus.set(String::new());
+                            loot_quality.set(String::new());
+                            kills.set(String::new());
+                            method.set(Method::Poisson);
+                            view.set(DistributionView::Distribution);
+                        },
+                    }
+                }
                 div {
                     class: "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
                     FieldInput {

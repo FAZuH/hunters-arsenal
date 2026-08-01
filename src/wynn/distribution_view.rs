@@ -7,7 +7,17 @@
 //! re-implemented at each call site.
 
 /// The slice of a distribution that a table renders.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumIter)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    strum::Display,
+    strum::EnumIter,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum DistributionView {
     /// The raw probability mass function, `P(exactly k)`.
     Distribution,

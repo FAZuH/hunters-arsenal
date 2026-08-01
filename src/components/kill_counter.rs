@@ -1,10 +1,12 @@
 use dioxus::prelude::*;
 
 use crate::components::FieldInput;
+use crate::components::ResetButton;
 use crate::fmt;
 use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
 use crate::input::parse_positive_kills;
+use crate::persist;
 use crate::wynn::IngredientDropProbability;
 use crate::wynn::KillCounter;
 use crate::wynn::parse_base_chance;
@@ -19,10 +21,10 @@ const CONFIDENCE_TARGETS: [(f64, &str); 5] = [
 
 #[component]
 pub fn KillCounterCalculator() -> Element {
-    let mut base_chance = use_signal(String::new);
-    let mut loot_bonus = use_signal(String::new);
-    let mut loot_quality = use_signal(String::new);
-    let mut kills = use_signal(String::new);
+    let mut base_chance = persist::use_stored("ha-kc-base", String::new());
+    let mut loot_bonus = persist::use_stored("ha-kc-bonus", String::new());
+    let mut loot_quality = persist::use_stored("ha-kc-quality", String::new());
+    let mut kills = persist::use_stored("ha-kc-kills", String::new());
 
     let outcome = use_memo(move || {
         if base_chance.read().trim().is_empty()
@@ -70,6 +72,21 @@ pub fn KillCounterCalculator() -> Element {
 
             div {
                 class: "border border-hairline bg-surface-card p-4 sm:p-6",
+                div {
+                    class: "flex items-center justify-between gap-3 mb-4",
+                    span {
+                        class: "text-xs text-ash",
+                        "values are saved in this browser"
+                    }
+                    ResetButton {
+                        onclick: move |_| {
+                            base_chance.set(String::new());
+                            loot_bonus.set(String::new());
+                            loot_quality.set(String::new());
+                            kills.set(String::new());
+                        },
+                    }
+                }
                 div {
                     class: "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
                     FieldInput {
