@@ -14,7 +14,7 @@ edition = "2024"
 new_without_default = "allow"
 
 [dependencies]
-dioxus = { version = "0.7", features = ["fullstack"] }
+dioxus = { version = "0.7.10", features = ["fullstack"] }
 dioxus-router = { version = "0.7" }
 dioxus-sdk-storage = "0.7"
 serde = { version = "1", features = ["derive"] }

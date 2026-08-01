@@ -16,7 +16,7 @@ RUN curl -fsSL --retry 3 --retry-delay 2 \
 # Install Dioxus CLI
 RUN rustup target add wasm32-unknown-unknown && \
     curl -fsSL --retry 3 --retry-delay 2 \
-    https://github.com/DioxusLabs/dioxus/releases/download/v0.7.9/dx-x86_64-unknown-linux-gnu.tar.gz \
+    https://github.com/DioxusLabs/dioxus/releases/download/v0.7.10/dx-x86_64-unknown-linux-gnu.tar.gz \
     -o /tmp/dx.tar.gz && \
     tar -xzf /tmp/dx.tar.gz -C /usr/local/bin dx && \
     chmod +x /usr/local/bin/dx && \
