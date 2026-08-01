@@ -19,8 +19,8 @@ pub fn Sidebar() -> Element {
         }
         aside {
             class: "fixed top-0 left-0 z-50 h-full w-56 bg-canvas border-r border-hairline \
-                flex flex-col transition-transform duration-200 md:translate-x-0 \
-                max-md:data-[open=false]:-translate-x-full",
+                flex flex-col transition-transform duration-200 \
+                data-[open=false]:-translate-x-full",
             "data-open": if sidebar_open() { "true" } else { "false" },
             div {
                 class: "flex items-center gap-2.5 px-4 h-12 border-b border-hairline shrink-0",

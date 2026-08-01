@@ -13,10 +13,10 @@ pub fn TopBar() -> Element {
 
     rsx! {
         div {
-            class: "flex items-center h-12 px-4 gap-2 border-b border-hairline shrink-0",
+            class: "relative z-50 flex items-center h-12 px-4 gap-2 border-b border-hairline shrink-0",
             button {
                 r#type: "button",
-                class: "flex items-center justify-center w-8 h-8 -ml-1 text-mute hover:text-ink md:hidden",
+                class: "flex items-center justify-center w-8 h-8 -ml-1 text-mute hover:text-ink",
                 onclick: move |_| {
                     let mut open = app_state.sidebar_open;
                     open.set(!open());

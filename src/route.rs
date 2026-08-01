@@ -28,6 +28,7 @@ pub enum Route {
 fn Layout() -> Element {
     use_context_provider(AppState::new);
     let mut app_state = use_context::<AppState>();
+    let sidebar_open = app_state.sidebar_open;
 
     use_effect(move || {
         spawn(async move {
@@ -64,13 +65,35 @@ fn Layout() -> Element {
         });
     });
 
+    let mut sidebar_open_init = sidebar_open;
+    use_effect(move || {
+        spawn(async move {
+            let js = r#"
+                try {
+                    dioxus.send(window.innerWidth >= 768 ? 'desktop' : 'mobile');
+                } catch(e) { dioxus.send('mobile'); }
+            "#;
+            let mut eval = document::eval(js);
+            if let Ok(v) = eval.recv::<String>().await
+                && v == "desktop"
+                && !sidebar_open_init()
+            {
+                sidebar_open_init.set(true);
+            }
+        });
+    });
+
     rsx! {
         Head {}
         div {
             class: "flex min-h-screen",
             Sidebar {}
             div {
-                class: "flex-1 flex flex-col min-w-0 md:ml-56",
+                class: if sidebar_open() {
+                    "flex-1 flex flex-col min-w-0 transition-[margin] duration-200 md:ml-56"
+                } else {
+                    "flex-1 flex flex-col min-w-0 transition-[margin] duration-200 md:ml-0"
+                },
                 TopBar {}
                 main {
                     class: "flex-1 max-w-[960px] w-full mx-auto px-4 sm:px-6 pb-24 pt-6",
