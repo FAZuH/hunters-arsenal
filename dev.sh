@@ -2,10 +2,14 @@
 
 # Development helper script
 # Usage: ./dev.sh [command1] [command2] ...
-#   commands: format | lint | test | build | dev [port] | docs | mail | mail-dump | mail-send | mail-clear | mail-stop | all | help
+#   commands: format | lint | test | build | dev [port] | docs | all | help
+#   plus any commands provided by modules (dev-*.sh, dev/*.sh, scripts/dev-*.sh)
 #   Multiple commands can be specified and will execute left to right
 
 set -e
+
+# Resolve script directory so module discovery works from any CWD
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Colors for output
 RED='\033[0;31m'
@@ -13,10 +17,6 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
-
-# Constants
-readonly MAIL_CONTAINER="fazuh-maildev"
-readonly MAIL_IMAGE="axllent/mailpit:latest"
 
 # Function to print colored output
 inf() {
@@ -35,63 +35,64 @@ wrn() {
     echo -e "${YELLOW}[WARNING]${NC} $1"
 }
 
-# Help function
-show_help() {
-    cat << EOF
-Development Helper Script
+# --- Module registry ---
+# Modules define cmd_<name>() functions (hyphens in the command name map to
+# underscores) and register a one-line help description via dev_desc.
 
-Usage: ./dev.sh [command1] [command2] ...
+declare -A CMD_DESCS
+declare -a CMD_ORDER
 
-Commands:
-  format    - Format code with "cargo +nightly fmt --all"
-  lint      - Run linter with "cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty"
-  test      - Run tests with "cargo test --all-features --no-fail-fast"
-  build     - Build release with "tailwindcss + dx build --release"
-  dev [port] - Run "dx serve --port <port>" (default: 8080)
-  docs      - Compile Mermaid diagrams to images
-  mail      - Start Mailpit dev mail server (SMTP + IMAP + Web UI)
-  mail-dump - Dump all captured messages from Mailpit
-  mail-send - Send a test email via Mailpit
-  mail-clear - Delete all messages from Mailpit
-  mail-stop - Stop and remove the Mailpit container
-  all       - Run format, lint, test, and build in sequence
-  help      - Show this help message
-
-Multiple commands can be specified and will execute sequentially from left to right.
-
-Examples:
-  ./dev.sh format                  # Format code
-  ./dev.sh lint                    # Run linter
-  ./dev.sh test                    # Run tests
-  ./dev.sh build                   # Build release
-  ./dev.sh dev                     # Dev server on port 8080
-  ./dev.sh dev 8081                # Dev server on port 8081
-  ./dev.sh mail                    # Start dev mail server
-  ./dev.sh mail mail-dump          # Start server then dump messages
-  ./dev.sh format lint             # Format then lint
-  ./dev.sh all                     # Run format, lint, test, and build
-
-EOF
+dev_desc() {
+    local cmd="$1"
+    local desc="$2"
+    if [[ -z "${CMD_DESCS[$cmd]+x}" ]]; then
+        CMD_ORDER+=("$cmd")
+    fi
+    CMD_DESCS[$cmd]="$desc"
 }
 
-# Command implementations
+# --- Project config ---
+# Optional dev.conf files set env vars for core commands. Same locations and
+# precedence as modules (scripts/dev.conf, dev/dev.conf, dev.conf; last wins),
+# but loaded before core commands so help text can reflect the config.
+
+load_config() {
+    local pat f
+    for pat in "scripts/dev.conf" "dev/dev.conf" "dev.conf"; do
+        shopt -s nullglob
+        for f in ${SCRIPT_DIR}/${pat}; do
+            [ -f "$f" ] || continue
+            inf "Loading config: ${f#"${SCRIPT_DIR}/"}"
+            source "$f"
+        done
+        shopt -u nullglob
+    done
+}
+
+load_config
+
+# --- Core commands ---
+
 cmd_format() {
     inf "Formatting code..."
     cargo +nightly fmt --all
     scs "Formatting completed"
 }
+dev_desc format "Format code with \"cargo +nightly fmt --all\""
 
 cmd_lint() {
     inf "Linting code..."
     cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty
     scs "Linting completed"
 }
+dev_desc lint "Run linter with \"cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty\""
 
 cmd_test() {
     inf "Running tests..."
     cargo test --all-features --no-fail-fast
     scs "Tests completed"
 }
+dev_desc test "Run tests with \"cargo test --all-features --no-fail-fast\""
 
 cmd_build() {
     inf "Building release..."
@@ -99,6 +100,7 @@ cmd_build() {
     dx build --release
     scs "Release build completed"
 }
+dev_desc build "Build release with \"tailwindcss + dx build --release\""
 
 cmd_docs() {
     inf "Compiling Mermaid diagrams..."
@@ -125,9 +127,27 @@ cmd_docs() {
 
     scs "Mermaid diagrams compiled to docs/diagrams/"
 }
+dev_desc docs "Compile Mermaid diagrams to images"
 
 cmd_dev() {
     local port="${1:-8080}"
+
+    if [ -n "${DEV_BINARY:-}" ]; then
+        inf "Building release..."
+        cmd_build
+        local bin="${DEV_BINARY}"
+        [[ "${bin}" != /* ]] && bin="${SCRIPT_DIR}/${bin}"
+        if [ -n "${DEV_CONFIG:-}" ]; then
+            inf "Running ${bin} with ${DEV_CONFIG}..."
+            CONFIG_PATH="${DEV_CONFIG}" "${bin}"
+        else
+            inf "Running ${bin}..."
+            "${bin}"
+        fi
+        scs "Dev server stopped"
+        return
+    fi
+
     inf "Starting dev server on port ${port}..."
     set -em
     tailwindcss -i input.css -o assets/tailwind.css --watch &>/dev/null &
@@ -137,149 +157,11 @@ cmd_dev() {
     scs "Dev server stopped"
 }
 
-cmd_mail() {
-    inf "Starting Mailpit dev mail server..."
-
-    if ! command -v docker &>/dev/null; then
-        err "Docker is required. Install it first."
-        exit 1
-    fi
-
-    if ! docker info &>/dev/null; then
-        err "Docker daemon is not running. Start it first."
-        exit 1
-    fi
-
-    if docker ps -a --format '{{.Names}}' | grep -q "^${MAIL_CONTAINER}$"; then
-        wrn "Removing existing container..."
-        docker rm -f "${MAIL_CONTAINER}" >/dev/null
-    fi
-
-    if ! docker image inspect "${MAIL_IMAGE}" &>/dev/null; then
-        inf "Pulling ${MAIL_IMAGE}..."
-        docker pull -q "${MAIL_IMAGE}"
-    fi
-
-    docker run -d \
-        --name "${MAIL_CONTAINER}" \
-        -p 1025:1025 \
-        -p 1143:1143 \
-        -p 8025:8025 \
-        "${MAIL_IMAGE}" >/dev/null
-
-    for i in $(seq 1 10); do
-        if curl -sf http://localhost:8025 >/dev/null 2>&1; then
-            break
-        fi
-        sleep 1
-    done
-
-    echo ""
-    echo "  ┌─ Mailpit ready ─────────────────────────────────────┐"
-    echo "  │  SMTP:   localhost:1025  (no auth, no TLS)          │"
-    echo "  │  IMAP:   localhost:1143  (no auth, no TLS)          │"
-    echo "  │  Web UI: http://localhost:8025                       │"
-    echo "  │                                                     │"
-    echo "  │  Send test:  ./dev.sh mail-send                     │"
-    echo "  │  Dump msgs:  ./dev.sh mail-dump                     │"
-    echo "  │  Clear all:  ./dev.sh mail-clear                    │"
-    echo "  │  Stop:       ./dev.sh mail-stop                     │"
-    echo "  └─────────────────────────────────────────────────────┘"
-    echo ""
-}
-
-cmd_mail_dump() {
-    if ! curl -sf http://localhost:8025 >/dev/null 2>&1; then
-        err "Mailpit not running. Start with: ./dev.sh mail"
-        exit 1
-    fi
-
-    local json
-    json=$(curl -s http://localhost:8025/api/v1/messages)
-
-    python3 -c "
-import json, sys, urllib.request
-
-data = json.load(sys.stdin)
-msgs = data.get('messages', [])
-if not msgs:
-    print('No messages.')
-    sys.exit(0)
-print(f'{len(msgs)} message(s):')
-for m in msgs:
-    sender = m.get('From', {})
-    from_str = sender.get('Address', '?')
-    if sender.get('Name'):
-        from_str = f'{sender[\"Name\"]} <{from_str}>'
-    to_list = m.get('To', [])
-    to_str = ', '.join(t.get('Address', '?') for t in to_list)
-    print('=' * 60)
-    print(f'  ID:      {m[\"ID\"]}')
-    print(f'  From:    {from_str}')
-    print(f'  To:      {to_str}')
-    print(f'  Subject: {m.get(\"Subject\", \"(no subject)\")}')
-    print(f'  Date:    {m.get(\"Created\", \"\")}')
-    print(f'  Size:    {m.get(\"Size\", 0)} bytes')
-    print()
-    # Fetch full message details for the text body (preserves newlines)
-    detail_url = f'http://localhost:8025/api/v1/message/{m[\"ID\"]}'
-    try:
-        req = urllib.request.Request(detail_url)
-        with urllib.request.urlopen(req) as resp:
-            detail = json.loads(resp.read())
-        text = detail.get('Text', '') or ''
-        if text.strip():
-            for line in text.splitlines():
-                print(f'  {line}')
-        else:
-            print('  (no text body)')
-    except Exception:
-        print('  (could not fetch body)')
-    print()
-" <<< "$json"
-}
-
-cmd_mail_send() {
-    if ! curl -sf http://localhost:8025 >/dev/null 2>&1; then
-        err "Mailpit not running. Start with: ./dev.sh mail"
-        exit 1
-    fi
-
-    python3 -c "
-import smtplib
-from email.message import EmailMessage
-
-msg = EmailMessage()
-msg['From'] = 'Dev Test <dev@localhost>'
-msg['To'] = 'dev@localhost'
-msg['Subject'] = 'Test email from dev.sh'
-msg.set_content('Test email sent via local Mailpit dev server.\n\nSMTP: localhost:1025\nIMAP: localhost:1143\nWeb:  http://localhost:8025')
-
-with smtplib.SMTP('127.0.0.1', 1025) as s:
-    s.send_message(msg)
-"
-
-    scs "Test email sent. View at http://localhost:8025"
-}
-
-cmd_mail_clear() {
-    if ! curl -sf http://localhost:8025 >/dev/null 2>&1; then
-        err "Mailpit not running."
-        exit 1
-    fi
-    curl -s -X DELETE http://localhost:8025/api/v1/messages >/dev/null
-    scs "All messages cleared."
-}
-
-cmd_mail_stop() {
-    if docker ps -a --format '{{.Names}}' | grep -q "^${MAIL_CONTAINER}$"; then
-        docker stop "${MAIL_CONTAINER}" >/dev/null
-        docker rm "${MAIL_CONTAINER}" >/dev/null
-        scs "Mailpit stopped and removed."
-    else
-        inf "Mailpit not running."
-    fi
-}
+if [ -n "${DEV_BINARY:-}" ]; then
+    dev_desc dev "Build release then run ${DEV_BINARY}${DEV_CONFIG:+ with ${DEV_CONFIG}}"
+else
+    dev_desc dev "Run \"dx serve --port <port>\" (default: 8080)"
+fi
 
 cmd_all() {
     inf "Running all tasks..."
@@ -289,55 +171,89 @@ cmd_all() {
     cmd_build
     scs "All tasks completed"
 }
+dev_desc all "Run format, lint, test, and build in sequence"
+
+# --- Module discovery ---
+# Source order is precedence: last-loaded wins. The synced baseline
+# (scripts/dev-*.sh) loads first, so project-local modules (dev/*.sh,
+# dev-*.sh) can override it.
+
+discover_modules() {
+    local pat f
+    for pat in "scripts/dev-*.sh" "dev/*.sh" "dev-*.sh"; do
+        shopt -s nullglob
+        for f in ${SCRIPT_DIR}/${pat}; do
+            [ -f "$f" ] || continue
+            inf "Loading module: $(basename "$f")"
+            source "$f"
+        done
+        shopt -u nullglob
+    done
+}
+
+discover_modules
+
+# --- Help function ---
+
+show_help() {
+    cat << EOF
+Development Helper Script
+
+Usage: ./dev.sh [command1] [command2] ...
+
+Commands:
+EOF
+    local cmd
+    for cmd in "${CMD_ORDER[@]}"; do
+        printf '  %-12s - %s\n' "$cmd" "${CMD_DESCS[$cmd]}"
+    done
+    cat << EOF
+
+Multiple commands can be specified and will execute sequentially from left to right.
+
+Examples:
+  ./dev.sh format                  # Format code
+  ./dev.sh lint                    # Run linter
+  ./dev.sh test                    # Run tests
+  ./dev.sh build                   # Build release
+EOF
+    if [ -n "${DEV_BINARY:-}" ]; then
+        printf '  ./dev.sh dev                     # Build + run %s\n' "${DEV_BINARY}"
+    else
+        cat << EOF
+  ./dev.sh dev                     # Dev server on port 8080
+  ./dev.sh dev 8081                # Dev server on port 8081
+EOF
+    fi
+    cat << EOF
+  ./dev.sh mail                    # Start dev mail server
+  ./dev.sh mail mail-dump          # Start server then dump messages
+  ./dev.sh format lint             # Format then lint
+  ./dev.sh all                     # Run format, lint, test, and build
+
+EOF
+}
 
 # Execute a single command
 execute_command() {
     local command="$1"
+    local fn="cmd_${command//-/_}"
 
     case "$command" in
-        format)
-            cmd_format
-            ;;
-        lint)
-            cmd_lint
-            ;;
-        test)
-            cmd_test
-            ;;
-        build)
-            cmd_build
-            ;;
-        docs)
-            cmd_docs
-            ;;
-        dev)
-            cmd_dev
-            ;;
-        mail)
-            cmd_mail
-            ;;
-        mail-dump)
-            cmd_mail_dump
-            ;;
-        mail-send)
-            cmd_mail_send
-            ;;
-        mail-clear)
-            cmd_mail_clear
-            ;;
-        mail-stop)
-            cmd_mail_stop
+        help)
+            show_help
             ;;
         all)
             cmd_all
             ;;
-        help)
-            show_help
-            ;;
         *)
-            err "Unknown command: $command"
-            show_help
-            exit 1
+            if declare -F "$fn" &>/dev/null; then
+                "$fn"
+            else
+                err "Unknown command: $command"
+                show_help
+                exit 1
+            fi
             ;;
     esac
 }
