@@ -33,7 +33,7 @@ pub fn TopBar() -> Element {
                 HomeIcon {}
             }
             div {
-                class: "hidden sm:flex flex-1 max-w-md",
+                class: "hidden sm:flex flex-1",
                 div {
                     class: "relative w-full",
                     SearchIcon {}
@@ -52,7 +52,7 @@ pub fn TopBar() -> Element {
                 href: "https://github.com/FAZuH/hunters-arsenal",
                 target: "_blank",
                 rel: "noopener noreferrer",
-                class: "flex items-center justify-center w-8 h-8 text-mute hover:text-ink",
+                class: "ml-auto flex items-center justify-center w-8 h-8 text-mute hover:text-ink",
                 aria_label: "GitHub repository",
                 GitHubIcon {}
             }
