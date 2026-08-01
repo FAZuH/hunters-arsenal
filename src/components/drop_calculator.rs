@@ -1,16 +1,11 @@
 use dioxus::prelude::*;
 
+use crate::components::FieldInput;
 use crate::fmt;
+use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
 use crate::wynn::IngredientDropProbability;
 use crate::wynn::parse_base_chance;
-
-#[derive(PartialEq)]
-enum DropOutcome {
-    Empty,
-    Invalid(String),
-    Ready(IngredientDropProbability),
-}
 
 #[component]
 pub fn DropCalculator() -> Element {
@@ -23,21 +18,21 @@ pub fn DropCalculator() -> Element {
             && loot_bonus.read().trim().is_empty()
             && loot_quality.read().trim().is_empty()
         {
-            return DropOutcome::Empty;
+            return CalcOutcome::Empty;
         }
         let base = match parse_base_chance(&base_chance.read()) {
             Ok(base) => base,
-            Err(e) => return DropOutcome::Invalid(format!("base chance: {e}")),
+            Err(e) => return CalcOutcome::Invalid(format!("base chance: {e}")),
         };
         let bonus = match parse_optional_i64(&loot_bonus.read(), "loot bonus") {
             Ok(bonus) => bonus,
-            Err(e) => return DropOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let quality = match parse_optional_i64(&loot_quality.read(), "loot quality") {
             Ok(quality) => quality,
-            Err(e) => return DropOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
-        DropOutcome::Ready(IngredientDropProbability::new(base, quality, bonus))
+        CalcOutcome::Ready(IngredientDropProbability::new(base, quality, bonus))
     });
 
     rsx! {
@@ -56,79 +51,46 @@ pub fn DropCalculator() -> Element {
 
             div {
                 class: "border border-hairline bg-surface-card p-4 sm:p-6",
-                div {
-                    class: "grid gap-4 sm:grid-cols-3",
                     div {
-                        class: "flex flex-col gap-2",
-                        label {
-                            r#for: "base-chance",
-                            class: "text-xs text-mute",
-                            "base chance"
-                        }
-                        input {
+                        class: "grid gap-4 sm:grid-cols-3",
+                        FieldInput {
                             id: "base-chance",
-                            r#type: "text",
+                            label: "base chance",
                             placeholder: "1.2%",
                             value: base_chance(),
                             oninput: move |evt: FormEvent| base_chance.set(evt.value()),
-                            class: "w-full h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                                placeholder:text-ash text-base sm:text-sm tabular-nums \
-                                focus:outline-none focus:border-accent/60 transition-colors",
                         }
-                    }
-                    div {
-                        class: "flex flex-col gap-2",
-                        label {
-                            r#for: "loot-bonus",
-                            class: "text-xs text-mute",
-                            "loot bonus %"
-                        }
-                        input {
+                        FieldInput {
                             id: "loot-bonus",
-                            r#type: "text",
+                            label: "loot bonus %",
                             placeholder: "0",
                             value: loot_bonus(),
                             oninput: move |evt: FormEvent| loot_bonus.set(evt.value()),
-                            class: "w-full h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                                placeholder:text-ash text-base sm:text-sm tabular-nums \
-                                focus:outline-none focus:border-accent/60 transition-colors",
                         }
-                    }
-                    div {
-                        class: "flex flex-col gap-2",
-                        label {
-                            r#for: "loot-quality",
-                            class: "text-xs text-mute",
-                            "loot quality %"
-                        }
-                        input {
+                        FieldInput {
                             id: "loot-quality",
-                            r#type: "text",
+                            label: "loot quality %",
                             placeholder: "0",
                             value: loot_quality(),
                             oninput: move |evt: FormEvent| loot_quality.set(evt.value()),
-                            class: "w-full h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                                placeholder:text-ash text-base sm:text-sm tabular-nums \
-                                focus:outline-none focus:border-accent/60 transition-colors",
                         }
                     }
-                }
 
                 {match &*outcome.read() {
-                    DropOutcome::Empty => rsx! {
+                    CalcOutcome::Empty => rsx! {
                         div {
                             class: "mt-4 border border-dashed border-hairline py-10 text-center text-sm text-mute",
                             "Enter a base chance to see the boosted drop rate."
                         }
                     },
-                    DropOutcome::Invalid(message) => rsx! {
+                    CalcOutcome::Invalid(message) => rsx! {
                         div {
                             class: "mt-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger",
                             role: "alert",
                             "{message}"
                         }
                     },
-                    DropOutcome::Ready(calc) => {
+                    CalcOutcome::Ready(calc) => {
                         let boosted = calc.boosted_probability();
                         let boost_prefix = if calc.loot_boost() >= 0 { "+" } else { "" };
                         rsx! {

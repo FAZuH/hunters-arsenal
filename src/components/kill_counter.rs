@@ -1,8 +1,10 @@
 use dioxus::prelude::*;
 
+use crate::components::FieldInput;
 use crate::fmt;
+use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
-use crate::input::parse_required_u64;
+use crate::input::parse_positive_kills;
 use crate::wynn::IngredientDropProbability;
 use crate::wynn::KillCounter;
 use crate::wynn::parse_base_chance;
@@ -14,13 +16,6 @@ const CONFIDENCE_TARGETS: [(f64, &str); 5] = [
     (0.95, "95%"),
     (0.99, "99%"),
 ];
-
-#[derive(PartialEq)]
-enum KillCounterOutcome {
-    Empty,
-    Invalid(String),
-    Ready { probability: f64, kills: u64 },
-}
 
 #[component]
 pub fn KillCounterCalculator() -> Element {
@@ -35,32 +30,26 @@ pub fn KillCounterCalculator() -> Element {
             && loot_quality.read().trim().is_empty()
             && kills.read().trim().is_empty()
         {
-            return KillCounterOutcome::Empty;
+            return CalcOutcome::Empty;
         }
         let base = match parse_base_chance(&base_chance.read()) {
             Ok(base) => base,
-            Err(e) => return KillCounterOutcome::Invalid(format!("base chance: {e}")),
+            Err(e) => return CalcOutcome::Invalid(format!("base chance: {e}")),
         };
         let bonus = match parse_optional_i64(&loot_bonus.read(), "loot bonus") {
             Ok(bonus) => bonus,
-            Err(e) => return KillCounterOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let quality = match parse_optional_i64(&loot_quality.read(), "loot quality") {
             Ok(quality) => quality,
-            Err(e) => return KillCounterOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
-        let parsed_kills = match parse_required_u64(&kills.read(), "kills") {
+        let parsed_kills = match parse_positive_kills(&kills.read()) {
             Ok(kills) => kills,
-            Err(e) => return KillCounterOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
-        if parsed_kills == 0 {
-            return KillCounterOutcome::Invalid("kills must be at least 1".into());
-        }
         let boosted = IngredientDropProbability::new(base, quality, bonus).boosted_probability();
-        KillCounterOutcome::Ready {
-            probability: boosted.min(1.0),
-            kills: parsed_kills,
-        }
+        CalcOutcome::Ready((boosted.min(1.0), parsed_kills))
     });
 
     rsx! {
@@ -115,20 +104,20 @@ pub fn KillCounterCalculator() -> Element {
             }
 
             {match &*outcome.read() {
-                KillCounterOutcome::Empty => rsx! {
+                CalcOutcome::Empty => rsx! {
                     div {
                         class: "mt-4 border border-dashed border-hairline py-10 text-center text-sm text-mute",
                         "Enter a base chance and kill count to see the drop chance and dry streak."
                     }
                 },
-                KillCounterOutcome::Invalid(message) => rsx! {
+                CalcOutcome::Invalid(message) => rsx! {
                     div {
                         class: "mt-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger",
                         role: "alert",
                         "{message}"
                     }
                 },
-                KillCounterOutcome::Ready { probability, kills } => {
+                CalcOutcome::Ready((probability, kills)) => {
                     let probability = *probability;
                     let kills = *kills;
                     let counter = KillCounter::new(probability);
@@ -229,36 +218,6 @@ pub fn KillCounterCalculator() -> Element {
                     }
                 }
             }}
-        }
-    }
-}
-
-#[component]
-fn FieldInput(
-    id: String,
-    label: String,
-    placeholder: &'static str,
-    value: String,
-    oninput: EventHandler<FormEvent>,
-) -> Element {
-    rsx! {
-        div {
-            class: "flex flex-col gap-2",
-            label {
-                r#for: "{id}",
-                class: "text-xs text-mute",
-                "{label}"
-            }
-            input {
-                id: "{id}",
-                r#type: "text",
-                placeholder: placeholder,
-                value: value,
-                oninput: oninput,
-                class: "w-full h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                    placeholder:text-ash text-base sm:text-sm tabular-nums \
-                    focus:outline-none focus:border-accent/60 transition-colors",
-            }
         }
     }
 }

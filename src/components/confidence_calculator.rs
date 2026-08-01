@@ -1,19 +1,16 @@
 use dioxus::prelude::*;
+use strum::IntoEnumIterator;
 
+use crate::components::FieldInput;
+use crate::components::SegmentedControl;
 use crate::fmt;
+use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
 use crate::input::parse_required_u64;
 use crate::wynn::BaseDropConfidence;
 use crate::wynn::BaseDropConfidenceError;
 use crate::wynn::ConfidenceLevel;
 use crate::wynn::RARITY_BASE_RATES;
-
-#[derive(PartialEq)]
-enum ConfidenceOutcome {
-    Empty,
-    Invalid(String),
-    Ready(BaseDropConfidence),
-}
 
 fn error_message(error: BaseDropConfidenceError, kills: u64, drops: u64) -> String {
     match error {
@@ -45,31 +42,31 @@ pub fn ConfidenceCalculator() -> Element {
             && kills.read().trim().is_empty()
             && drops.read().trim().is_empty()
         {
-            return ConfidenceOutcome::Empty;
+            return CalcOutcome::Empty;
         }
         let bonus = match parse_optional_i64(&loot_bonus.read(), "loot bonus") {
             Ok(bonus) => bonus,
-            Err(e) => return ConfidenceOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let quality = match parse_optional_i64(&loot_quality.read(), "loot quality") {
             Ok(quality) => quality,
-            Err(e) => return ConfidenceOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let parsed_kills = match parse_required_u64(&kills.read(), "kills") {
             Ok(kills) => kills,
-            Err(e) => return ConfidenceOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let parsed_drops = match parse_optional_i64(&drops.read(), "drops") {
             Ok(drops) => drops,
-            Err(e) => return ConfidenceOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let parsed_drops = match u64::try_from(parsed_drops) {
             Ok(drops) => drops,
-            Err(_) => return ConfidenceOutcome::Invalid("drops must be a whole number".into()),
+            Err(_) => return CalcOutcome::Invalid("drops must be a whole number".into()),
         };
         match BaseDropConfidence::new(parsed_kills, parsed_drops, quality, bonus, level()) {
-            Ok(calc) => ConfidenceOutcome::Ready(calc),
-            Err(e) => ConfidenceOutcome::Invalid(error_message(e, parsed_kills, parsed_drops)),
+            Ok(calc) => CalcOutcome::Ready(calc),
+            Err(e) => CalcOutcome::Invalid(error_message(e, parsed_kills, parsed_drops)),
         }
     });
 
@@ -125,49 +122,30 @@ pub fn ConfidenceCalculator() -> Element {
 
                 div {
                     class: "mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3",
-                    span { class: "text-xs text-mute", "confidence level" }
-                    div {
-                        class: "flex rounded-[10px] bg-surface-soft p-1",
-                        role: "group",
-                        aria_label: "Confidence level",
-                        {ConfidenceLevel::ALL.iter().map(|option| {
-                            let option = *option;
-                            let active = level() == option;
-                            rsx! {
-                                button {
-                                    r#type: "button",
-                                    aria_pressed: active,
-                                    onclick: move |_| level.set(option),
-                                    class: if active {
-                                        "px-3 h-8 rounded-md text-xs font-medium bg-accent text-canvas \
-                                        btn-press select-none"
-                                    } else {
-                                        "px-3 h-8 rounded-md text-xs font-medium text-mute hover:text-ink \
-                                        btn-press select-none"
-                                    },
-                                    "{option.label()}"
-                                }
-                            }
-                        })}
+                    SegmentedControl {
+                        label: "confidence level",
+                        options: ConfidenceLevel::iter().collect(),
+                        selected: level(),
+                        onselect: move |value: ConfidenceLevel| level.set(value),
                     }
                 }
             }
 
             {match &*outcome.read() {
-                ConfidenceOutcome::Empty => rsx! {
+                CalcOutcome::Empty => rsx! {
                     div {
                         class: "mt-4 border border-dashed border-hairline py-10 text-center text-sm text-mute",
                         "Enter your kills and drops to estimate the base drop rate."
                     }
                 },
-                ConfidenceOutcome::Invalid(message) => rsx! {
+                CalcOutcome::Invalid(message) => rsx! {
                     div {
                         class: "mt-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger",
                         role: "alert",
                         "{message}"
                     }
                 },
-                ConfidenceOutcome::Ready(calc) => {
+                CalcOutcome::Ready(calc) => {
                     let estimate = calc.base_estimate();
                     let (base_lo, base_hi) = calc.base_interval();
                     let (boosted_lo, boosted_hi) = calc.boosted_interval();
@@ -227,7 +205,7 @@ pub fn ConfidenceCalculator() -> Element {
                                 class: "grid gap-4 sm:grid-cols-2",
                                 div {
                                     class: "border border-hairline bg-surface-soft px-4 py-3",
-                                    div { class: "text-xs text-mute", "base rate ({calc.level().label()} CI)" }
+                                    div { class: "text-xs text-mute", "base rate ({calc.level()} CI)" }
                                     div {
                                         class: "mt-1 text-lg font-semibold text-ink tabular-nums",
                                         "{fmt::format_chance_range(base_lo, base_hi)}"
@@ -235,7 +213,7 @@ pub fn ConfidenceCalculator() -> Element {
                                 }
                                 div {
                                     class: "border border-hairline bg-surface-soft px-4 py-3",
-                                    div { class: "text-xs text-mute", "boosted rate ({calc.level().label()} CI)" }
+                                    div { class: "text-xs text-mute", "boosted rate ({calc.level()} CI)" }
                                     div {
                                         class: "mt-1 text-lg font-semibold text-ink tabular-nums",
                                         "{fmt::format_chance_range(boosted_lo, boosted_hi)}"
@@ -304,36 +282,6 @@ pub fn ConfidenceCalculator() -> Element {
                     }
                 }
             }}
-        }
-    }
-}
-
-#[component]
-fn FieldInput(
-    id: String,
-    label: String,
-    placeholder: &'static str,
-    value: String,
-    oninput: EventHandler<FormEvent>,
-) -> Element {
-    rsx! {
-        div {
-            class: "flex flex-col gap-2",
-            label {
-                r#for: "{id}",
-                class: "text-xs text-mute",
-                "{label}"
-            }
-            input {
-                id: "{id}",
-                r#type: "text",
-                placeholder: placeholder,
-                value: value,
-                oninput: oninput,
-                class: "w-full h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                    placeholder:text-ash text-base sm:text-sm tabular-nums \
-                    focus:outline-none focus:border-accent/60 transition-colors",
-            }
         }
     }
 }

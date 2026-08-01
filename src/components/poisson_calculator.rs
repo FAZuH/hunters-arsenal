@@ -1,8 +1,12 @@
 use dioxus::prelude::*;
 
+use crate::components::FieldInput;
+use crate::components::SegmentedControl;
 use crate::fmt;
+use crate::input::CalcOutcome;
 use crate::input::parse_optional_i64;
-use crate::input::parse_required_u64;
+use crate::input::parse_positive_kills;
+use crate::wynn::DistributionView;
 use crate::wynn::DropCountBinomial;
 use crate::wynn::DropCountPoisson;
 use crate::wynn::IngredientDropProbability;
@@ -10,50 +14,18 @@ use crate::wynn::parse_base_chance;
 
 const MAX_TABLE_ROWS: usize = 500;
 
-#[derive(PartialEq)]
-enum DropCountOutcome {
-    Empty,
-    Invalid(String),
-    Ready { probability: f64, kills: u64 },
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::Display)]
 enum Method {
     Poisson,
+    #[strum(serialize = "Exact binomial")]
     Binomial,
 }
 
-impl Method {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Poisson => "Poisson",
-            Self::Binomial => "Exact binomial",
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum View {
-    Distribution,
-    AtLeast,
-    AtMost,
-}
-
-impl View {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Distribution => "Distribution",
-            Self::AtLeast => "At least",
-            Self::AtMost => "At most",
-        }
-    }
-
-    fn chance_header(self) -> &'static str {
-        match self {
-            Self::Distribution => "P(exactly k)",
-            Self::AtLeast => "P(≥ k)",
-            Self::AtMost => "P(≤ k)",
-        }
+fn chance_header(view: DistributionView) -> &'static str {
+    match view {
+        DistributionView::Distribution => "P(exactly k)",
+        DistributionView::AtLeast => "P(≥ k)",
+        DistributionView::AtMost => "P(≤ k)",
     }
 }
 
@@ -64,7 +36,7 @@ pub fn PoissonCalculator() -> Element {
     let mut loot_quality = use_signal(String::new);
     let mut kills = use_signal(String::new);
     let mut method = use_signal(|| Method::Poisson);
-    let mut view = use_signal(|| View::Distribution);
+    let mut view = use_signal(|| DistributionView::Distribution);
 
     let outcome = use_memo(move || {
         if base_chance.read().trim().is_empty()
@@ -72,32 +44,26 @@ pub fn PoissonCalculator() -> Element {
             && loot_quality.read().trim().is_empty()
             && kills.read().trim().is_empty()
         {
-            return DropCountOutcome::Empty;
+            return CalcOutcome::Empty;
         }
         let base = match parse_base_chance(&base_chance.read()) {
             Ok(base) => base,
-            Err(e) => return DropCountOutcome::Invalid(format!("base chance: {e}")),
+            Err(e) => return CalcOutcome::Invalid(format!("base chance: {e}")),
         };
         let bonus = match parse_optional_i64(&loot_bonus.read(), "loot bonus") {
             Ok(bonus) => bonus,
-            Err(e) => return DropCountOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
         let quality = match parse_optional_i64(&loot_quality.read(), "loot quality") {
             Ok(quality) => quality,
-            Err(e) => return DropCountOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
-        let parsed_kills = match parse_required_u64(&kills.read(), "kills") {
+        let parsed_kills = match parse_positive_kills(&kills.read()) {
             Ok(kills) => kills,
-            Err(e) => return DropCountOutcome::Invalid(e),
+            Err(e) => return CalcOutcome::Invalid(e),
         };
-        if parsed_kills == 0 {
-            return DropCountOutcome::Invalid("kills must be at least 1".into());
-        }
         let boosted = IngredientDropProbability::new(base, quality, bonus).boosted_probability();
-        DropCountOutcome::Ready {
-            probability: boosted.min(1.0),
-            kills: parsed_kills,
-        }
+        CalcOutcome::Ready((boosted.min(1.0), parsed_kills))
     });
 
     rsx! {
@@ -151,20 +117,20 @@ pub fn PoissonCalculator() -> Element {
             }
 
             {match &*outcome.read() {
-                DropCountOutcome::Empty => rsx! {
+                CalcOutcome::Empty => rsx! {
                     div {
                         class: "mt-4 border border-dashed border-hairline py-10 text-center text-sm text-mute",
                         "Enter a base chance and kill count to see the drop distribution."
                     }
                 },
-                DropCountOutcome::Invalid(message) => rsx! {
+                CalcOutcome::Invalid(message) => rsx! {
                     div {
                         class: "mt-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger",
                         role: "alert",
                         "{message}"
                     }
                 },
-                DropCountOutcome::Ready { probability, kills } => {
+                CalcOutcome::Ready((probability, kills)) => {
                     let probability = *probability;
                     let kills = *kills;
                     let poisson = DropCountPoisson::new(probability, kills);
@@ -220,12 +186,12 @@ pub fn PoissonCalculator() -> Element {
                                         SegmentedControl {
                                             label: "View",
                                             options: vec![
-                                                View::Distribution,
-                                                View::AtLeast,
-                                                View::AtMost,
+                                                DistributionView::Distribution,
+                                                DistributionView::AtLeast,
+                                                DistributionView::AtMost,
                                             ],
                                             selected: view(),
-                                            onselect: move |value: View| view.set(value),
+                                            onselect: move |value: DistributionView| view.set(value),
                                         }
                                     }
                                 }
@@ -250,39 +216,16 @@ fn DistributionTable(
     probability: f64,
     kills: u64,
     method: Signal<Method>,
-    view: Signal<View>,
+    view: Signal<DistributionView>,
 ) -> Element {
-    let rows: Vec<(u64, f64)> = match method() {
+    let series: Vec<(u64, f64)> = match method() {
         Method::Poisson => {
             let dist = DropCountPoisson::new(probability, kills);
-            dist.row_range().map(|k| (k, dist.pmf(k))).collect()
+            dist.series(view())
         }
         Method::Binomial => {
             let dist = DropCountBinomial::new(probability, kills);
-            dist.row_range().map(|k| (k, dist.pmf(k))).collect()
-        }
-    };
-
-    let series: Vec<(u64, f64)> = match view() {
-        View::Distribution => rows.clone(),
-        View::AtLeast => {
-            let mut cumulative = 1.0;
-            rows.iter()
-                .map(|&(k, p)| {
-                    let entry = (k, cumulative);
-                    cumulative -= p;
-                    entry
-                })
-                .collect()
-        }
-        View::AtMost => {
-            let mut cumulative = 0.0;
-            rows.iter()
-                .map(|&(k, p)| {
-                    cumulative += p;
-                    (k, cumulative)
-                })
-                .collect()
+            dist.series(view())
         }
     };
 
@@ -309,7 +252,7 @@ fn DistributionTable(
                     tr {
                         class: "text-left text-xs text-mute border-b border-hairline",
                         th { class: "font-medium px-4 sm:px-6 py-2.5 w-1/4", "drops" }
-                        th { class: "font-medium px-4 py-2.5", "{view().chance_header()}" }
+                        th { class: "font-medium px-4 py-2.5", "{chance_header(view())}" }
                         th { class: "font-medium px-4 sm:px-6 py-2.5 text-right w-1/4", "1 in N" }
                     }
                 }
@@ -355,101 +298,12 @@ fn DistributionTable(
 }
 
 #[component]
-fn SegmentedControl<T>(
-    label: String,
-    options: Vec<T>,
-    selected: T,
-    onselect: EventHandler<T>,
-) -> Element
-where
-    T: PartialEq + Copy + ToLabel + 'static,
-{
-    rsx! {
-        div {
-            class: "flex flex-col gap-1",
-            span { class: "text-xs text-mute", "{label}" }
-            div {
-                class: "flex rounded-[10px] bg-surface-soft p-1",
-                role: "group",
-                aria_label: "{label}",
-                {options.iter().map(|option| {
-                    let option = *option;
-                    let active = selected == option;
-                    let label = option.to_label();
-                    rsx! {
-                        button {
-                            r#type: "button",
-                            aria_pressed: active,
-                            onclick: move |_| onselect.call(option),
-                            class: if active {
-                                "px-3 h-8 rounded-md text-xs font-medium bg-accent text-canvas \
-                                btn-press select-none"
-                            } else {
-                                "px-3 h-8 rounded-md text-xs font-medium text-mute hover:text-ink \
-                                btn-press select-none"
-                            },
-                            "{label}"
-                        }
-                    }
-                })}
-            }
-        }
-    }
-}
-
-trait ToLabel {
-    fn to_label(self) -> &'static str;
-}
-
-impl ToLabel for Method {
-    fn to_label(self) -> &'static str {
-        self.label()
-    }
-}
-
-impl ToLabel for View {
-    fn to_label(self) -> &'static str {
-        self.label()
-    }
-}
-
-#[component]
 fn StatCard(label: String, value: String) -> Element {
     rsx! {
         div {
             class: "border border-hairline bg-surface-card px-4 py-3",
             div { class: "text-xs text-mute", "{label}" }
             div { class: "mt-1 text-lg font-semibold text-ink tabular-nums", "{value}" }
-        }
-    }
-}
-
-#[component]
-fn FieldInput(
-    id: String,
-    label: String,
-    placeholder: &'static str,
-    value: String,
-    oninput: EventHandler<FormEvent>,
-) -> Element {
-    rsx! {
-        div {
-            class: "flex flex-col gap-2",
-            label {
-                r#for: "{id}",
-                class: "text-xs text-mute",
-                "{label}"
-            }
-            input {
-                id: "{id}",
-                r#type: "text",
-                placeholder: placeholder,
-                value: value,
-                oninput: oninput,
-                class: "w-full h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                    placeholder:text-ash text-base sm:text-sm tabular-nums \
-                    focus:outline-none focus:border-accent/60 transition-colors",
-            }
         }
     }
 }

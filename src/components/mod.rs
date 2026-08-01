@@ -1,17 +1,22 @@
 mod confidence_calculator;
 mod crafting_calculator;
 mod drop_calculator;
+mod field;
 mod head;
 mod kill_counter;
 mod poisson_calculator;
+mod segmented_control;
 mod sidebar;
 mod topbar;
 
 pub use confidence_calculator::ConfidenceCalculator;
 pub use crafting_calculator::CraftingCalculator;
 pub use drop_calculator::DropCalculator;
+pub use field::FieldInput;
+pub use field::NumberInput;
 pub use head::Head;
 pub use kill_counter::KillCounterCalculator;
 pub use poisson_calculator::PoissonCalculator;
+pub use segmented_control::SegmentedControl;
 pub use sidebar::Sidebar;
 pub use topbar::TopBar;

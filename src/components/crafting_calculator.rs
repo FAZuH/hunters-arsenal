@@ -1,7 +1,11 @@
 use dioxus::prelude::*;
 
+use crate::components::NumberInput;
+use crate::components::SegmentedControl;
 use crate::fmt;
+use crate::input::CalcOutcome;
 use crate::wynn::CraftedRollProbability;
+use crate::wynn::DistributionView;
 use crate::wynn::IngredientField;
 
 const MAX_INGREDIENTS: usize = 6;
@@ -12,30 +16,6 @@ struct RowInput {
     min: String,
     max: String,
     boost: String,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Distribution,
-    AtLeast,
-    AtMost,
-}
-
-impl Mode {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Distribution => "Distribution",
-            Self::AtLeast => "At least",
-            Self::AtMost => "At most",
-        }
-    }
-}
-
-#[derive(PartialEq)]
-enum CraftOutcome {
-    Empty,
-    Invalid(String),
-    Ready(CraftedRollProbability),
 }
 
 /// Parses one ingredient row: fully empty rows are ignored, partially filled
@@ -71,7 +51,7 @@ pub fn CraftingCalculator() -> Element {
             RowInput::default(),
         ]
     });
-    let mut mode = use_signal(|| Mode::Distribution);
+    let mut mode = use_signal(|| DistributionView::Distribution);
 
     let outcome = use_memo(move || {
         let mut fields = Vec::new();
@@ -79,13 +59,13 @@ pub fn CraftingCalculator() -> Element {
             match parse_row(index, row) {
                 Ok(Some(field)) => fields.push(field),
                 Ok(None) => {}
-                Err(message) => return CraftOutcome::Invalid(message),
+                Err(message) => return CalcOutcome::Invalid(message),
             }
         }
         if fields.is_empty() {
-            return CraftOutcome::Empty;
+            return CalcOutcome::Empty;
         }
-        CraftOutcome::Ready(CraftedRollProbability::new(&fields))
+        CalcOutcome::Ready(CraftedRollProbability::new(&fields))
     });
 
     let snapshot = rows.read().clone();
@@ -180,25 +160,21 @@ pub fn CraftingCalculator() -> Element {
             }
 
             {match &*outcome.read() {
-                CraftOutcome::Empty => rsx! {
+                CalcOutcome::Empty => rsx! {
                     div {
                         class: "mt-4 border border-dashed border-hairline py-12 text-center text-sm text-mute",
                         "Add at least one ingredient to see roll probabilities."
                     }
                 },
-                CraftOutcome::Invalid(message) => rsx! {
+                CalcOutcome::Invalid(message) => rsx! {
                     div {
                         class: "mt-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger",
                         role: "alert",
                         "{message}"
                     }
                 },
-                CraftOutcome::Ready(calc) => {
-                    let series = match mode() {
-                        Mode::Distribution => calc.roll_pmfs().to_vec(),
-                        Mode::AtLeast => calc.at_least(),
-                        Mode::AtMost => calc.at_most(),
-                    };
+                CalcOutcome::Ready(calc) => {
+                    let series = calc.series(mode());
                     let peak = series
                         .iter()
                         .map(|&(_, probability)| probability)
@@ -230,30 +206,17 @@ pub fn CraftingCalculator() -> Element {
                                     }
                                 }
                                 div {
-                                    class: "flex rounded-[10px] bg-surface-soft p-1",
-                                    role: "group",
-                                    aria_label: "Probability view",
-                                    {[Mode::Distribution, Mode::AtLeast, Mode::AtMost]
-                                        .iter()
-                                        .map(|option| {
-                                            let option = *option;
-                                            let active = mode() == option;
-                                            rsx! {
-                                                button {
-                                                    r#type: "button",
-                                                    aria_pressed: active,
-                                                    onclick: move |_| mode.set(option),
-                                                    class: if active {
-                                                        "px-3 h-8 rounded-md text-xs font-medium bg-accent text-canvas \
-                                                        btn-press select-none"
-                                                    } else {
-                                                        "px-3 h-8 rounded-md text-xs font-medium text-mute hover:text-ink \
-                                                        btn-press select-none"
-                                                    },
-                                                    "{option.label()}"
-                                                }
-                                            }
-                                        })}
+                                    class: "flex flex-wrap items-center justify-between gap-x-6 gap-y-3",
+                                    SegmentedControl {
+                                        label: "probability view",
+                                        options: vec![
+                                            DistributionView::Distribution,
+                                            DistributionView::AtLeast,
+                                            DistributionView::AtMost,
+                                        ],
+                                        selected: mode(),
+                                        onselect: move |value: DistributionView| mode.set(value),
+                                    }
                                 }
                             }
 
@@ -312,27 +275,6 @@ pub fn CraftingCalculator() -> Element {
                     }
                 }
             }}
-        }
-    }
-}
-
-#[component]
-fn NumberInput(
-    aria_label: String,
-    placeholder: &'static str,
-    value: String,
-    oninput: EventHandler<FormEvent>,
-) -> Element {
-    rsx! {
-        input {
-            r#type: "text",
-            aria_label: aria_label,
-            placeholder: placeholder,
-            value: value,
-            oninput: oninput,
-            class: "w-full min-w-0 h-10 px-3 rounded-lg bg-surface-soft border border-hairline text-ink \
-                placeholder:text-ash text-base sm:text-sm tabular-nums \
-                focus:outline-none focus:border-accent/60 transition-colors",
         }
     }
 }
