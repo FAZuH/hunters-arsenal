@@ -8,3 +8,10 @@ docker-compose.yml
 Dockerfile
 .dockerignore
 .gitignore
+.env*
+.opencode/
+.playwright-mcp/
+desktop-full.png
+desktop-viewport.png
+mobile-sidebar-open.png
+mobile-viewport.png
