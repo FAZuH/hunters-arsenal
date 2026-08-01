@@ -4,20 +4,11 @@
 //! (`src/faz/bot/wynn/util/ingredient_field.py`).
 
 /// Error returned when an ingredient's parameters are invalid.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::Display)]
 pub enum IngredientFieldError {
     /// `min_value` was greater than `max_value`.
+    #[strum(serialize = "minimum value cannot be greater than maximum value")]
     MinGreaterThanMax,
-}
-
-impl std::fmt::Display for IngredientFieldError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::MinGreaterThanMax => {
-                write!(f, "minimum value cannot be greater than maximum value")
-            }
-        }
-    }
 }
 
 impl std::error::Error for IngredientFieldError {}

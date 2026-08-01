@@ -1,6 +1,7 @@
 //! Wynncraft probability calculations, ported from `faz-bot-core`.
 
 mod crafted_roll_probability;
+mod distribution_view;
 mod drop_confidence;
 mod drop_poisson;
 mod ingredient_drop_probability;
@@ -10,6 +11,7 @@ mod parse;
 mod rarity_rates;
 
 pub use crafted_roll_probability::CraftedRollProbability;
+pub use distribution_view::DistributionView;
 pub use drop_confidence::BaseDropConfidence;
 pub use drop_confidence::BaseDropConfidenceError;
 pub use drop_confidence::ConfidenceLevel;

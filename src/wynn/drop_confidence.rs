@@ -9,30 +9,17 @@ use super::rarity_rates::closest_tier;
 use super::rarity_rates::tiers_within_interval;
 
 /// Requested confidence level, mapped to a standard-normal z-score.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumIter)]
 pub enum ConfidenceLevel {
+    #[strum(serialize = "90%")]
     Ninety,
+    #[strum(serialize = "95%")]
     NinetyFive,
+    #[strum(serialize = "99%")]
     NinetyNine,
 }
 
 impl ConfidenceLevel {
-    /// All levels, ascending.
-    pub const ALL: [ConfidenceLevel; 3] = [
-        ConfidenceLevel::Ninety,
-        ConfidenceLevel::NinetyFive,
-        ConfidenceLevel::NinetyNine,
-    ];
-
-    /// Display label, e.g. `95%`.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Ninety => "90%",
-            Self::NinetyFive => "95%",
-            Self::NinetyNine => "99%",
-        }
-    }
-
     /// Standard-normal quantile for a two-sided interval at this level.
     pub fn z_score(self) -> f64 {
         match self {
@@ -44,28 +31,20 @@ impl ConfidenceLevel {
 }
 
 /// Error returned when the observed data cannot estimate a base rate.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::Display)]
 pub enum BaseDropConfidenceError {
     /// `kills` was zero; there is no sample to estimate from.
+    #[strum(serialize = "kills must be at least 1")]
     NoKills,
     /// `drops` exceeded `kills`, which is impossible.
+    #[strum(serialize = "drops cannot exceed kills")]
     DropsExceedKills,
     /// The combined loot boost (`lq + lb`) was at most -100%, so the boosted
     /// rate is zero or negative and cannot be backed out to a base rate.
+    #[strum(
+        serialize = "combined loot boost (loot quality + loot bonus) must be greater than -100%"
+    )]
     NonPositiveBoost,
-}
-
-impl std::fmt::Display for BaseDropConfidenceError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NoKills => write!(f, "kills must be at least 1"),
-            Self::DropsExceedKills => write!(f, "drops cannot exceed kills"),
-            Self::NonPositiveBoost => write!(
-                f,
-                "combined loot boost (loot quality + loot bonus) must be greater than -100%"
-            ),
-        }
-    }
 }
 
 impl std::error::Error for BaseDropConfidenceError {}

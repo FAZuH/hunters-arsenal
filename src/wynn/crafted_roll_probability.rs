@@ -13,6 +13,8 @@
 
 use std::collections::BTreeMap;
 
+use super::distribution_view::DistributionView;
+use super::distribution_view::cumulative_series;
 use super::ingredient_field::IngredientField;
 
 /// Number of evenly spaced samples taken across an ingredient's range.
@@ -72,29 +74,9 @@ impl CraftedRollProbability {
         &self.roll_pmfs
     }
 
-    /// Survival function: `(roll, P(outcome >= roll))` pairs, ascending.
-    pub fn at_least(&self) -> Vec<(i64, f64)> {
-        let mut cumulative = 1.0;
-        self.roll_pmfs
-            .iter()
-            .map(|&(roll, probability)| {
-                let entry = (roll, cumulative);
-                cumulative -= probability;
-                entry
-            })
-            .collect()
-    }
-
-    /// Cumulative distribution: `(roll, P(outcome <= roll))` pairs, ascending.
-    pub fn at_most(&self) -> Vec<(i64, f64)> {
-        let mut cumulative = 0.0;
-        self.roll_pmfs
-            .iter()
-            .map(|&(roll, probability)| {
-                cumulative += probability;
-                (roll, cumulative)
-            })
-            .collect()
+    /// The distribution sliced for display: raw PMF, survival, or CDF.
+    pub fn series(&self, view: DistributionView) -> Vec<(i64, f64)> {
+        cumulative_series(self.roll_pmfs(), view)
     }
 }
 
@@ -301,7 +283,7 @@ mod tests {
     fn at_least_computes_suffix_sums() {
         let calc = CraftedRollProbability::new(&[ingredient(1, 2, 0)]);
 
-        let at_least = calc.at_least();
+        let at_least = calc.series(DistributionView::AtLeast);
 
         assert_eq!(at_least.len(), 2);
         assert!((at_least[0].1 - 1.0).abs() < TOLERANCE);
@@ -314,7 +296,7 @@ mod tests {
     fn at_most_computes_prefix_sums() {
         let calc = CraftedRollProbability::new(&[ingredient(1, 2, 0)]);
 
-        let at_most = calc.at_most();
+        let at_most = calc.series(DistributionView::AtMost);
 
         assert_eq!(at_most.len(), 2);
         assert!((at_most[0].1 - 50.0 / 101.0).abs() < TOLERANCE);

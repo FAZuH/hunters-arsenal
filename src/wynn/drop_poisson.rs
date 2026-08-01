@@ -8,6 +8,9 @@
 
 use std::ops::RangeInclusive;
 
+use super::distribution_view::DistributionView;
+use super::distribution_view::cumulative_series;
+
 /// How many standard deviations either side of the mean the displayed row
 /// range extends. Keeps the table focused on plausible drop counts while
 /// still covering the observable tail.
@@ -66,6 +69,12 @@ impl DropCountPoisson {
     /// `P(at least one drop)`.
     pub fn probability_of_at_least_one(&self) -> f64 {
         1.0 - self.probability_of_none()
+    }
+
+    /// The distribution sliced for display across `row_range`.
+    pub fn series(&self, view: DistributionView) -> Vec<(u64, f64)> {
+        let rows: Vec<(u64, f64)> = self.row_range().map(|k| (k, self.pmf(k))).collect();
+        cumulative_series(&rows, view)
     }
 
     /// Range of drop counts worth displaying: the mean plus/minus six
@@ -133,6 +142,12 @@ impl DropCountBinomial {
     /// Expected number of drops: `trials * probability`.
     fn expected(&self) -> f64 {
         self.probability * self.trials as f64
+    }
+
+    /// The distribution sliced for display across `row_range`.
+    pub fn series(&self, view: DistributionView) -> Vec<(u64, f64)> {
+        let rows: Vec<(u64, f64)> = self.row_range().map(|k| (k, self.pmf(k))).collect();
+        cumulative_series(&rows, view)
     }
 
     /// Range of drop counts worth displaying: the mean plus/minus six

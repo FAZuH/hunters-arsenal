@@ -9,26 +9,14 @@
 //! - `"0.012"` — a plain decimal probability
 
 /// Error returned when a base chance string cannot be parsed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::Display)]
 pub enum ParseBaseChanceError {
     /// The input did not match any supported format.
+    #[strum(serialize = "invalid format: use e.g. \"1.2%\", \"1.2/100\", or \"0.012\"")]
     InvalidFormat,
     /// A fractional input had a zero denominator.
+    #[strum(serialize = "denominator cannot be zero")]
     DivisionByZero,
-}
-
-impl std::fmt::Display for ParseBaseChanceError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidFormat => {
-                write!(
-                    f,
-                    "invalid format: use e.g. \"1.2%\", \"1.2/100\", or \"0.012\""
-                )
-            }
-            Self::DivisionByZero => write!(f, "denominator cannot be zero"),
-        }
-    }
 }
 
 impl std::error::Error for ParseBaseChanceError {}
