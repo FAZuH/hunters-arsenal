@@ -97,10 +97,33 @@ dev_desc test "Run tests with \"cargo test --all-features --no-fail-fast\""
 cmd_build() {
     inf "Building release..."
     tailwindcss -i input.css -o assets/tailwind.css
-    dx build --release
+    if [ -n "${DEV_BINARY:-}" ]; then
+        # --debug-symbols=false: dx defaults it to true, which makes wasm-opt
+        # re-emit DWARF and crash on recent rustc versions.
+        dx build --release --fullstack --debug-symbols=false
+        # Run-binary mode serves the built public dir, not the source asset_dir
+        # that dx serve uses. Copy static assets so raw /assets/* paths (e.g.
+        # tailwind.css) resolve for the compiled binary.
+        local bin="${DEV_BINARY}" public_dir assets_dir
+        [[ "${bin}" != /* ]] && bin="${SCRIPT_DIR}/${bin}"
+        public_dir="$(dirname "${bin}")/public"
+        assets_dir="${SCRIPT_DIR}/assets"
+        if [ -d "${assets_dir}" ]; then
+            inf "Copying static assets to ${public_dir#"${SCRIPT_DIR}/"}/assets..."
+            mkdir -p "${public_dir}/assets"
+            cp -a "${assets_dir}/." "${public_dir}/assets/"
+        fi
+    else
+        dx build --release
+    fi
     scs "Release build completed"
 }
-dev_desc build "Build release with \"tailwindcss + dx build --release\""
+
+if [ -n "${DEV_BINARY:-}" ]; then
+    dev_desc build "Build release with \"tailwindcss + dx build --release --fullstack\""
+else
+    dev_desc build "Build release with \"tailwindcss + dx build --release\""
+fi
 
 cmd_docs() {
     inf "Compiling Mermaid diagrams..."
