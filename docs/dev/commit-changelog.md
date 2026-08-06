@@ -33,6 +33,69 @@ The definition of "user-facing" depends on your project's audience:
 | Developer   | API changes, new features, perf, bug fixes  | Refactors, CI, dev docs, tests     |
 | App user    | UI changes, new features, perf, bug fixes   | Refactors, CI, dev tooling, tests  |
 
+## Writing a public changelog entry
+
+The `changelog:` value becomes the entry **verbatim** in the release notes.
+Write it as a complete, user-facing statement about what shipped.
+
+### Voice and tense
+
+Start with the verb, in the **past tense**:
+
+- `Added ...`, `Fixed ...`, `Improved ...`, `Removed ...`
+
+Keep the tense consistent. Do not mix in the imperative form used in commit
+subjects (`Add ...`, `Fix ...`) — the entry reports what was done, it does not
+instruct the reader.
+
+### Sentence structure
+
+- One line, sentence case, no trailing period.
+- Verb first, then the user-visible outcome.
+- Keep it short — aim for under 120 characters.
+- Inline markdown is allowed: backticks for endpoints, paths, and flags.
+
+```
+feat(api): add user search endpoint
+
+changelog: Added a `/api/users/search` endpoint with pagination
+```
+
+Not:
+
+```
+changelog: search users endpoint /api/users/search pagination added
+```
+
+### Content rules
+
+Describe the **outcome**, not the implementation:
+
+- Say what the user can now do or see.
+- No function names, internal identifiers, or code structure.
+- No commit hashes, PR numbers, or issue references.
+- No jargon unless the audience already uses it.
+
+| Do                                            | Don't                                      |
+|-----------------------------------------------|--------------------------------------------|
+| Added batch processing for large datasets     | Add batch processing (refactored engine.rs)|
+| Fixed null pointer crash in the parser        | fix null crash, closes #42                 |
+| Improved startup time by 40%                  | Perf improvements to startup               |
+
+### Breaking changes
+
+Declare breaking changes with a conventional `BREAKING CHANGE:` footer in the
+commit body. It renders under a "Breaking Changes" section regardless of the
+entry text. Pair it with a `chore!(major)` subject when the version must bump
+major.
+
+```
+feat(config): switch to YAML config files
+
+changelog: Switched configuration to YAML files
+BREAKING CHANGE: The legacy JSON config format is no longer supported
+```
+
 ## Commit message format
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):
@@ -122,3 +185,36 @@ Both sections are optional and can be used together in the same comment.
 `## Bump` controls the version bump table; `## Override Changelog` replaces
 the generated changelog text. Each overrides its respective auto-detection.
 If neither is present, the system falls back to auto-detection.
+
+## `version-title` — release header title
+
+Optionally give a release a short title that appears next to the version in
+the changelog header:
+
+```
+## 0.1.5: Some features & bug fixes (2026-08-02)
+```
+
+instead of the default:
+
+```
+## 0.1.5 (2026-08-02)
+```
+
+Create `.github/version-title` in the project repo with the title as the
+first non-empty line:
+
+```
+Some features & bug fixes
+```
+
+- **Version not included** — the version is still auto-bumped from commits.
+  The file holds only the title text.
+- **Optional per project** — projects without the file (or with an empty
+  file) keep the plain `## 0.1.5 (2026-08-02)` header.
+- **Applies to the newest release only** — previously released entries are
+  left untouched.
+- The title is picked up automatically by both the PR changelog preview and
+  the release changelog, so commit the file on the branch that will be
+  released.
+- The file is project-local: `sync.sh` never touches it.

@@ -47,6 +47,10 @@ jobs:
             echo "ghcr.io/${{ steps.repo.outputs.owner }}/${{ github.event.repository.name }}:${{ needs.release.outputs.tag }}" >> $GITHUB_OUTPUT
           fi
           echo "EOF" >> $GITHUB_OUTPUT
+      - name: Capture package version
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+          echo "PKG_VERSION=${version:-0.0.0}" >> "$GITHUB_ENV"
       - name: Normalize manifest for build cache
         run: |
           sed -i '0,/^version = ".*"/s/^version = ".*"/version = "0.0.0"/' Cargo.toml
@@ -58,5 +62,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            PKG_VERSION=${{ env.PKG_VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max,compression=zstd,compression-level=3

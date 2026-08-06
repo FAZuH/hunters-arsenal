@@ -63,6 +63,7 @@ load_config() {
         for f in ${SCRIPT_DIR}/${pat}; do
             [ -f "$f" ] || continue
             inf "Loading config: ${f#"${SCRIPT_DIR}/"}"
+            # shellcheck disable=SC1090 # modules are discovered at runtime
             source "$f"
         done
         shopt -u nullglob
@@ -83,9 +84,20 @@ dev_desc format "Format code with \"cargo +nightly fmt --all\""
 cmd_lint() {
     inf "Linting code..."
     cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty
+    cmd_lint_shell
     scs "Linting completed"
 }
-dev_desc lint "Run linter with \"cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty\""
+dev_desc lint "Run linter with \"cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty\" + shell lint"
+
+cmd_lint_shell() {
+    inf "Linting shell scripts..."
+    bash -n dev.sh scripts/*.sh scripts/lib/*.sh
+    shellcheck -x dev.sh scripts/*.sh scripts/lib/*.sh
+    inf "Running rm-safe guard tests..."
+    bash scripts/test-rm-safe.sh
+    scs "Shell scripts clean"
+}
+dev_desc lint-shell "bash -n + shellcheck + rm-safe guard tests on dev.sh and scripts/"
 
 cmd_test() {
     inf "Running tests..."
@@ -175,7 +187,7 @@ cmd_dev() {
     set -em
     tailwindcss -i input.css -o assets/tailwind.css --watch &>/dev/null &
     TAILWIND_PID=$!
-    trap "kill $TAILWIND_PID 2>/dev/null" EXIT
+    trap 'kill $TAILWIND_PID 2>/dev/null' EXIT
     dx serve --port "${port}"
     scs "Dev server stopped"
 }
@@ -208,6 +220,7 @@ discover_modules() {
         for f in ${SCRIPT_DIR}/${pat}; do
             [ -f "$f" ] || continue
             inf "Loading module: $(basename "$f")"
+            # shellcheck disable=SC1090 # modules are discovered at runtime
             source "$f"
         done
         shopt -u nullglob
@@ -249,8 +262,6 @@ EOF
 EOF
     fi
     cat << EOF
-  ./dev.sh mail                    # Start dev mail server
-  ./dev.sh mail mail-dump          # Start server then dump messages
   ./dev.sh format lint             # Format then lint
   ./dev.sh all                     # Run format, lint, test, and build
 
@@ -297,6 +308,14 @@ while [ $# -gt 0 ]; do
             else
                 cmd_dev
             fi
+            ;;
+        e2e|e2e-ui|e2e-solo|e2e-codegen|e2e-server|e2e-server-stop)
+            # The e2e family takes flags/args (e.g. --rebuild, a spec file),
+            # so forward every remaining argument and stop chaining.
+            fn="cmd_${1//-/_}"
+            shift
+            "$fn" "$@"
+            break
             ;;
         *)
             execute_command "$1"

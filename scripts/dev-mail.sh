@@ -8,6 +8,10 @@
 MAIL_CONTAINER="fazuh-maildev"
 MAIL_IMAGE="axllent/mailpit:latest"
 
+# shellcheck source-path=scripts
+# shellcheck source=lib/rm-safe.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/rm-safe.sh"
+
 cmd_mail() {
     inf "Starting Mailpit dev mail server..."
 
@@ -23,7 +27,7 @@ cmd_mail() {
 
     if docker ps -a --format '{{.Names}}' | grep -q "^${MAIL_CONTAINER}$"; then
         wrn "Removing existing container..."
-        docker rm -f "${MAIL_CONTAINER}" >/dev/null
+        docker rm -f "${MAIL_CONTAINER:?}" >/dev/null
     fi
 
     if ! docker image inspect "${MAIL_IMAGE}" &>/dev/null; then
@@ -38,7 +42,7 @@ cmd_mail() {
         -p 8025:8025 \
         "${MAIL_IMAGE}" >/dev/null
 
-    for i in $(seq 1 10); do
+    for _ in $(seq 1 10); do
         if curl -sf http://localhost:8025 >/dev/null 2>&1; then
             break
         fi
@@ -148,8 +152,8 @@ dev_desc mail-clear "Delete all messages from Mailpit"
 
 cmd_mail_stop() {
     if docker ps -a --format '{{.Names}}' | grep -q "^${MAIL_CONTAINER}$"; then
-        docker stop "${MAIL_CONTAINER}" >/dev/null
-        docker rm "${MAIL_CONTAINER}" >/dev/null
+        docker stop "${MAIL_CONTAINER:?}" >/dev/null
+        docker rm "${MAIL_CONTAINER:?}" >/dev/null
         scs "Mailpit stopped and removed."
     else
         inf "Mailpit not running."

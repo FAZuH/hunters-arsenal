@@ -1,6 +1,34 @@
 // https://github.com/conventional-changelog/conventional-changelog-config-spec/blob/master/versions/2.2.0/README.md
 "use strict";
+const fs = require("fs");
+const path = require("path");
 const config = require("conventional-changelog-conventionalcommits");
+
+// Optional per-project release title. A single non-empty line in
+// `.github/version-title` renders as `## 0.1.5: <title> (2026-08-02)`.
+// Absent or empty file means no title (plain `## 0.1.5 (2026-08-02)`).
+const VERSION_TITLE_FILE = path.join(__dirname, "version-title");
+
+function readVersionTitle() {
+  let content;
+  try {
+    content = fs.readFileSync(VERSION_TITLE_FILE, "utf8");
+  } catch (_e) {
+    return null;
+  }
+  const line = content
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l !== "");
+  return line || null;
+}
+
+const HEADER_PARTIAL =
+  "## {{#if @root.linkCompare~}}\n" +
+  "  [{{version}}]({{compareUrlFormat}})\n" +
+  "{{~else}}\n" +
+  "  {{~version}}\n" +
+  "{{~/if}}{{~#if title}}: {{{title}}}{{/if}}{{~#if date}} ({{date}}){{/if}}\n";
 
 function whatBump(commits) {
   const hasMajor = commits.some((c) => c?.header?.startsWith("chore!(major)"));
@@ -81,6 +109,7 @@ async function getOptions() {
   options.whatBump = whatBump;
 
   if (options.writerOpts) {
+    options.writerOpts.headerPartial = HEADER_PARTIAL;
     if (options.writerOpts.transform) {
       const originalTransform = options.writerOpts.transform;
       options.writerOpts.transform = (commit, context) => {
@@ -136,6 +165,16 @@ async function getOptions() {
           if (group.commits && group.commits.length > 0) {
             group.title = group.commits[0].type;
           }
+        }
+      }
+
+      // `keyCommit` is null only for the newest release chunk — the one being
+      // generated. Older chunks (release-count > 1) pass the tag commit, so the
+      // title never leaks into previously released entries.
+      if (!keyCommit) {
+        const title = readVersionTitle();
+        if (title) {
+          context.title = title;
         }
       }
 
