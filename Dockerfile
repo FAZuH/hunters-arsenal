@@ -45,8 +45,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       '}' \
       > src/main.rs && \
     tailwindcss -i input.css -o assets/tailwind.css && \
-    dx build --release 2>/dev/null || true && \
-    rm -rf src
+    dx build --release --debug-symbols=false 2>/dev/null || true && \
+    rm -rf src target/dx \
+        target/x86_64-unknown-linux-gnu/server-release/.fingerprint/hunters-arsenal-* \
+        target/x86_64-unknown-linux-gnu/server-release/hunters-arsenal* \
+        target/wasm32-unknown-unknown/wasm-release/.fingerprint/hunters-arsenal-* \
+        target/wasm32-unknown-unknown/wasm-release/hunters-arsenal*
 
 COPY src/ ./src/
 
@@ -54,7 +58,7 @@ COPY src/ ./src/
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     tailwindcss -i input.css -o assets/tailwind.css && \
-    dx build --release
+    dx build --release --debug-symbols=false
 
 # Runtime stage
 FROM debian:trixie-slim
