@@ -63,8 +63,13 @@ load_config() {
         for f in ${SCRIPT_DIR}/${pat}; do
             [ -f "$f" ] || continue
             inf "Loading config: ${f#"${SCRIPT_DIR}/"}"
-            # shellcheck disable=SC1090 # modules are discovered at runtime
-            source "$f"
+            # shellcheck disable=SC1090 # config is discovered at runtime
+            # Same rule as discover_modules: one bad file must not take dev.sh
+            # down, and this runs first, so an unguarded failure here would stop
+            # the module pass from ever running.
+            if ! source "$f"; then
+                wrn "config failed to load, skipping: ${f#"${SCRIPT_DIR}/"}"
+            fi
         done
         shopt -u nullglob
     done
@@ -83,7 +88,7 @@ dev_desc format "Format code with \"cargo +nightly fmt --all\""
 
 cmd_lint() {
     inf "Linting code..."
-    cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty
+    cargo clippy --workspace --all-targets --all-features --no-deps --fix --allow-dirty
     cmd_lint_shell
     scs "Linting completed"
 }
@@ -101,7 +106,7 @@ dev_desc lint-shell "bash -n + shellcheck + rm-safe guard tests on dev.sh and sc
 
 cmd_test() {
     inf "Running tests..."
-    cargo test --all-features --no-fail-fast
+    cargo test --workspace --all-targets --all-features --no-fail-fast
     scs "Tests completed"
 }
 dev_desc test "Run tests with \"cargo test --all-features --no-fail-fast\""
@@ -221,7 +226,15 @@ discover_modules() {
             [ -f "$f" ] || continue
             inf "Loading module: $(basename "$f")"
             # shellcheck disable=SC1090 # modules are discovered at runtime
-            source "$f"
+            # A module that fails to load must not take dev.sh down with it:
+            # the remaining modules and every built-in command still work, and
+            # the missing name is the only thing the agent has to act on.
+            # A module that calls `exit` at load time still ends the script -
+            # that is the shell, not this guard, so a module must not exit
+            # outside its own command function.
+            if ! source "$f"; then
+                wrn "module failed to load, skipping: $f"
+            fi
         done
         shopt -u nullglob
     done
