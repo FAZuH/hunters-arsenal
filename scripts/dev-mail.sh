@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # dev.sh module: Mailpit dev mail server
 # Provides: mail, mail-dump, mail-send, mail-clear, mail-stop

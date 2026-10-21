@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Development helper script
 # Usage: ./dev.sh [command1] [command2] ...
@@ -52,6 +52,10 @@ dev_desc() {
 }
 
 # --- Project config ---
+# Guarded rm for destructive ops (house rule: every rm goes through rm-safe).
+# shellcheck source=scripts/lib/rm-safe.sh
+source "${SCRIPT_DIR}/scripts/lib/rm-safe.sh"
+
 # Optional dev.conf files set env vars for core commands. Same locations and
 # precedence as modules (scripts/dev.conf, dev/dev.conf, dev.conf; last wins),
 # but loaded before core commands so help text can reflect the config.

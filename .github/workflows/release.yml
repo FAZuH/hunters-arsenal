@@ -21,48 +21,40 @@ jobs:
       binary-name: ${{ github.event.repository.name }}
       platforms: linux
       build-binaries: false
+      run-build: true
     secrets: inherit
 
   push-image:
-    name: Docker Build & Push
+    name: Push Docker Image
     needs: [release]
+    if: ${{ needs.release.outputs.tag != '' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Download Docker Image
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+          path: /tmp
+
+      - name: Load Docker Image
+        run: docker load -i /tmp/docker-image.tar
+
       - name: Set lowercase repo owner
         id: repo
         run: echo "owner=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+
+      - name: Log In to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Generate Docker tags
-        id: meta
+
+      - name: Tag and Push
         run: |
-          echo "tags<<EOF" >> $GITHUB_OUTPUT
-          echo "ghcr.io/${{ steps.repo.outputs.owner }}/${{ github.event.repository.name }}:latest" >> $GITHUB_OUTPUT
-          if [ -n "${{ needs.release.outputs.tag }}" ]; then
-            echo "ghcr.io/${{ steps.repo.outputs.owner }}/${{ github.event.repository.name }}:${{ needs.release.outputs.tag }}" >> $GITHUB_OUTPUT
-          fi
-          echo "EOF" >> $GITHUB_OUTPUT
-      - name: Capture package version
-        run: |
-          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
-          echo "PKG_VERSION=${version:-0.0.0}" >> "$GITHUB_ENV"
-      - name: Normalize manifest for build cache
-        run: |
-          sed -i '0,/^version = ".*"/s/^version = ".*"/version = "0.0.0"/' Cargo.toml
-          awk -v crate="${{ github.event.repository.name }}" '$0=="name = \"" crate "\""{f=1} f&&/^version = /{sub(/version = ".*"/, "version = \"0.0.0\""); f=0} {print}' Cargo.lock > Cargo.lock.tmp && mv Cargo.lock.tmp Cargo.lock
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          build-args: |
-            PKG_VERSION=${{ env.PKG_VERSION }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max,compression=zstd,compression-level=3
+          TAG=${{ needs.release.outputs.tag }}
+          IMAGE=ghcr.io/${{ steps.repo.outputs.owner }}/${{ github.event.repository.name }}
+          docker tag site:build $IMAGE:latest
+          docker tag site:build $IMAGE:${TAG}
+          docker push $IMAGE:latest
+          docker push $IMAGE:${TAG}
