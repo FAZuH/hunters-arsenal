@@ -66,11 +66,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download Patched Cargo.toml
-        uses: actions/download-artifact@v4
+      - name: Restore patched manifests
+        uses: actions/cache/restore@v4
         with:
-          name: patched-cargo-toml
-          path: .
+          key: release-manifests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            Cargo.toml
+            Cargo.lock
+            crates/**/Cargo.toml
+          fail-on-cache-miss: false
         continue-on-error: true
 
       - name: Capture package version
