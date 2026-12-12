@@ -36,10 +36,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: "ci"
-      - name: Cargo check
-        run: cargo check --all-features
-      - name: Clippy
-        run: cargo clippy --all-features --all-targets --no-deps -- -D warnings
       - name: Install tailwindcss
         run: |
           curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
@@ -47,6 +43,10 @@ jobs:
           sudo mv tailwindcss-linux-x64 /usr/local/bin/tailwindcss
       - name: Build Tailwind CSS
         run: tailwindcss -i input.css -o assets/tailwind.css
+      - name: Cargo check
+        run: cargo check --all-features
+      - name: Clippy
+        run: cargo clippy --all-features --all-targets --no-deps -- -D warnings
       - name: Install Dioxus CLI
         run: |
           curl -sLO https://github.com/DioxusLabs/dioxus/releases/download/v0.7.10/dx-x86_64-unknown-linux-gnu.tar.gz
