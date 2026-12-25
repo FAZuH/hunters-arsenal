@@ -3,13 +3,17 @@ name: Release
 on:
   workflow_call:
     inputs:
+      bump:
+        description: 'Version bump: patch, minor or major'
+        required: true
+        type: string
       binary-name:
         description: 'Binary name (e.g. tomo, lab-ops)'
         required: false
         type: string
         default: ''
       artifact-pattern:
-        description: 'Glob selecting uploaded artifacts to download as release assets; defaults to <binary-name>-*'
+        description: 'Glob selecting uploaded artifacts to attach to the release; defaults to <binary-name>-*'
         required: false
         type: string
         default: ''
@@ -36,81 +40,58 @@ on:
     outputs:
       tag:
         description: 'The release tag that was created'
-        value: ${{ jobs.publish-changelog.outputs.tag }}
+        value: ${{ jobs.publish.outputs.tag }}
     secrets:
+      CARGO_REGISTRY_TOKEN:
+        required: false
       DISCORD_RELEASE_WEBHOOK_URL:
         required: false
-      CARGO_REGISTRY_TOKEN:
+      PRE_PUBLISH_TOKEN:
         required: false
 
 concurrency:
-  group: release-job-${{ github.ref }}
+  group: release-workflow-${{ github.ref }}
   cancel-in-progress: false
-  queue: max
 
+# Order: CI, preview, patch the version, build, publish to the registry, then
+# commit, tag and release. Nothing is tagged unless everything before it
+# succeeded.
 jobs:
-  changelog:
-    name: Generate Changelog
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.changelog.outputs.tag }}
-      skipped: ${{ steps.changelog.outputs.skipped }}
-      changelog: ${{ steps.changelog.outputs.changelog }}
-      mode: ${{ steps.mode.outputs.mode }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
+  tests:
+    name: Run CI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
 
-      - name: Fetch All Tags
-        run: git fetch --tags --force origin '+refs/tags/*:refs/tags/*'
-
-      - name: Read changelog mode
-        id: mode
-        run: |
-          MODE=$(cat .github/changelog-mode 2>/dev/null || echo auto)
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-
-      - name: Set Up version.json
-        run: |
-          LATEST_TAG=$(git tag -l 'v*' --sort=-version:refname | head -1)
-          echo "{\"version\":\"${LATEST_TAG:-v0.0.0}\"}" > version.json
-
-      - name: Install changelog dependencies
-        run: |
-          npm install --no-save --no-package-lock conventional-changelog-conventionalcommits@7.0.2
-
-      - name: Generate Changelog (dry run)
-        id: changelog
-        uses: TriPSs/conventional-changelog-action@v6
-        with:
-          skip-commit: true
-          skip-tag: true
-          github-token: ${{ github.token }}
-          config-file-path: ./.github/.config.cjs
-          version-file: ./version.json
-          preset: conventionalcommits
-          skip-version-file: true
-          skip-git-pull: true
-          skip-on-empty: false
+  prepare:
+    name: Prepare
+    needs: tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_release-prepare.yml
+    with:
+      bump: ${{ inputs.bump }}
 
   patch-version:
     name: Patch Version
-    needs: changelog
-    if: ${{ needs.changelog.outputs.skipped != 'true' }}
+    needs: prepare
+    if: ${{ needs.prepare.outputs.skipped != 'true' }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/patch-version.yml
     with:
-      version: ${{ needs.changelog.outputs.tag }}
+      version: ${{ needs.prepare.outputs.tag }}
       publish-crates: ${{ inputs.publish-crates }}
 
   build:
-    name: Build Binaries
-    needs: [changelog, patch-version]
-    if: ${{ needs.changelog.outputs.skipped != 'true' && (inputs.build-binaries || inputs.run-build) }}
+    name: Build
+    needs: [prepare, patch-version]
+    if: ${{ needs.prepare.outputs.skipped != 'true' && (inputs.build-binaries || inputs.run-build) }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/build.yml
     with:
+      binary-name: ${{ inputs.binary-name }}
       cargo-build-args: '--release --all-features --all-targets'
       upload-binary: ${{ inputs.build-binaries }}
       release: true
@@ -118,14 +99,16 @@ jobs:
 
   publish-crates:
     name: Publish to crates.io
-    needs: [changelog, patch-version, build]
+    needs: [prepare, patch-version, build]
     if: |
-      always() && 
-      needs.changelog.outputs.skipped != 'true' && 
-      inputs.publish-crates && 
-      needs.changelog.result == 'success' &&
+      !cancelled() &&
+      inputs.publish-crates &&
+      needs.prepare.outputs.skipped != 'true' &&
+      needs.patch-version.result == 'success' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     environment:
       name: crates-io-production
     steps:
@@ -133,6 +116,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Check the release actor
+        uses: ./.github/actions/release-actor
 
       - name: Restore patched manifests
         env:
@@ -142,13 +128,15 @@ jobs:
 
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
-      
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: "ci"
           add-job-id-key: false
 
+      # Skips packages whose version is already on crates.io, so a repeated
+      # release after a later failure does not fail here.
       - name: Publish to crates.io
         uses: katyo/publish-crates@v2
         with:
@@ -156,154 +144,22 @@ jobs:
           args: --allow-dirty
           packages: ${{ needs.patch-version.outputs.packages }}
 
-  publish-changelog:
-    name: Publish Changelog Commit
-    needs: [changelog, patch-version, build, publish-crates]
+  publish:
+    name: Publish
+    needs: [prepare, patch-version, build, publish-crates]
     if: |
-      always() && 
-      needs.changelog.outputs.skipped != 'true' && 
-      needs.changelog.result == 'success' &&
+      !cancelled() &&
+      needs.prepare.outputs.skipped != 'true' &&
+      needs.patch-version.result == 'success' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       (needs.publish-crates.result == 'success' || needs.publish-crates.result == 'skipped')
-    outputs:
-      tag: ${{ steps.commit.outputs.tag }}
-      changelog-body: ${{ steps.manual-body.outputs.body }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-          persist-credentials: true
-
-      - name: Fetch All Tags
-        run: git fetch --tags --force origin '+refs/tags/*:refs/tags/*'
-
-      - name: Set Up version.json
-        run: |
-          LATEST_TAG=$(git tag -l 'v*' --sort=-version:refname | head -1)
-          echo "{\"version\":\"${LATEST_TAG:-v0.0.0}\"}" > version.json
-
-      - name: Restore patched manifests
-        env:
-          MANIFESTS_B64: ${{ needs.patch-version.outputs.manifests_b64 }}
-        run: |
-          printf '%s' "$MANIFESTS_B64" | base64 -d | tar xzf -
-
-      - name: Stage patched files
-        run: |
-          git add Cargo.toml Cargo.lock
-          git add crates/*/Cargo.toml 2>/dev/null || true
-
-      - name: Install changelog dependencies
-        run: |
-          npm install --no-save --no-package-lock conventional-changelog-conventionalcommits@7.0.2
-
-      - name: Commit, Tag, Push
-        id: commit
-        uses: TriPSs/conventional-changelog-action@v6
-        with:
-          github-token: ${{ github.token }}
-          git-user-name: "faz-bot"
-          git-user-email: "faz-bot@users.noreply.github.com"
-          config-file-path: ./.github/.config.cjs
-          version-file: ./version.json
-          preset: conventionalcommits
-          skip-version-file: true
-          skip-git-pull: true
-          skip-on-empty: false
-          output-file: ${{ needs.changelog.outputs.mode == 'manual' && 'false' || 'CHANGELOG.md' }}
-          git-push: false
-
-      - name: Materialize [Unreleased] section
-        id: manual-body
-        if: needs.changelog.outputs.mode == 'manual'
-        run: |
-          BODY="$(node ./.github/scripts/materialize-unreleased.cjs CHANGELOG.md "${{ steps.commit.outputs.tag }}" "$(date -u +%Y-%m-%d)")"
-          git add CHANGELOG.md 2>/dev/null || true
-          {
-            echo "body<<EOF"
-            printf '%s\n' "$BODY"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Clean stale artifacts and push release
-        run: |
-          git config user.name "faz-bot"
-          git config user.email "faz-bot@users.noreply.github.com"
-          TAG="${{ steps.commit.outputs.tag }}"
-          git rm --cached -rf --ignore-unmatch node_modules/ version.json
-          git commit --amend --no-edit
-          if [ -n "$TAG" ]; then
-            git tag -f "$TAG"
-          fi
-          # main can be merged into release manually mid-run. Rebase so the branch
-          # update is not rejected, and push branch and tag together so a tag can
-          # never land without its commit. A merge landing after the fetch still
-          # fails the run, loudly and without moving the tag.
-          git fetch origin release
-          git rebase origin/release
-          git push --atomic origin release --tags
-
-      - name: Sync version bump to main
-        run: |
-          git config user.name "faz-bot"
-          git config user.email "faz-bot@users.noreply.github.com"
-          git fetch origin main
-          git checkout -B main origin/main
-          git merge release --no-edit -m "chore(release): sync version bump to main [skip ci]"
-          git push origin main
-
-  release-github:
-    name: Release to GitHub
-    needs: [changelog, build, publish-changelog, publish-crates]
-    if: |
-      always() && 
-      needs.changelog.outputs.skipped != 'true' && 
-      needs.changelog.result == 'success' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (needs.publish-crates.result == 'success' || needs.publish-crates.result == 'skipped') &&
-      needs.publish-changelog.result == 'success'
-    runs-on: ubuntu-latest
-    env:
-      RELEASE_BODY: ${{ needs.changelog.outputs.mode != 'manual' && needs.changelog.outputs.changelog || needs.publish-changelog.outputs.changelog-body }}
-    steps:
-      - name: Download Artifacts
-        if: ${{ inputs.build-binaries }}
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          pattern: ${{ inputs.artifact-pattern || format('{0}-*', inputs.binary-name) }}
-
-      - name: Prepare Release Files
-        if: ${{ inputs.build-binaries }}
-        # Copy every downloaded binary artifact into the release folder.
-        # Supports any number of binaries; single-binary projects are unaffected.
-        run: |
-          mkdir -p release
-          if [ ! -d artifacts ]; then
-            echo "::error::No artifacts to release. Expected pattern '${{ inputs.artifact-pattern || format('{0}-*', inputs.binary-name) }}' — the build job must upload an artifact, and upload-artifact resolves paths against the workspace root, not defaults.run.working-directory."
-            exit 1
-          fi
-          find artifacts -mindepth 2 -maxdepth 2 -type f -exec cp {} release/ \;
-          # upload-artifact does not keep permissions, so every copy arrives 0644.
-          chmod +x release/* 2>/dev/null || true
-
-      - name: Create Release
-        id: release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.publish-changelog.outputs.tag }}
-          body: ${{ env.RELEASE_BODY }}
-          files: release/*
-
-      - name: Post Release on Discord
-        uses: tsickert/discord-webhook@v6.0.0
-        with:
-          webhook-url: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
-          embed-color: "9498256"
-          embed-title: "${{ github.event.repository.name }} ${{ needs.publish-changelog.outputs.tag }}"
-          embed-description: ${{ env.RELEASE_BODY }}
-          embed-url: ${{ steps.release.outputs.url }}
-          embed-timestamp: ${{ github.event.head_commit.timestamp }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/_release-publish.yml
+    with:
+      bump: ${{ inputs.bump }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      manifests-b64: ${{ needs.patch-version.outputs.manifests_b64 }}
+      asset-pattern: ${{ inputs.build-binaries && (inputs.artifact-pattern || format('{0}-*', inputs.binary-name)) || '' }}
+    secrets: inherit

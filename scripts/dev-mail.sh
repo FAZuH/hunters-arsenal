@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # dev.sh module: Mailpit dev mail server
 # Provides: mail, mail-dump, mail-send, mail-clear, mail-stop
@@ -8,9 +8,9 @@
 MAIL_CONTAINER="fazuh-maildev"
 MAIL_IMAGE="axllent/mailpit:latest"
 
-# shellcheck source-path=scripts
-# shellcheck source=lib/rm-safe.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/rm-safe.sh"
+# This module has no lib/rm-safe.sh dependency: the only rm it runs is
+# `docker rm`, which the filesystem guard does not cover, so sourcing one was
+# dead weight that broke every project without a local copy.
 
 cmd_mail() {
     inf "Starting Mailpit dev mail server..."

@@ -3,6 +3,11 @@ name: Build
 on:
   workflow_call:
     inputs:
+      binary-name:
+        description: 'Binary name, passed by _release.yml; the site build does not need it'
+        required: false
+        type: string
+        default: ''
       cargo-build-args:
         description: 'Arguments to pass to cargo build'
         required: false
@@ -38,18 +43,88 @@ jobs:
           shared-key: "ci"
       - name: Install tailwindcss
         run: |
-          curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-linux-x64
+          curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
           chmod +x tailwindcss-linux-x64
           sudo mv tailwindcss-linux-x64 /usr/local/bin/tailwindcss
       - name: Build Tailwind CSS
         run: tailwindcss -i input.css -o assets/tailwind.css
-      - name: Install Dioxus CLI
-        run: cargo install dioxus-cli --version 0.7.9 --locked
       - name: Cargo check
         run: cargo check --all-features
       - name: Clippy
         run: cargo clippy --all-features --all-targets --no-deps -- -D warnings
+      - name: Install Dioxus CLI
+        run: |
+          curl -sLO https://github.com/DioxusLabs/dioxus/releases/download/v0.7.10/dx-x86_64-unknown-linux-gnu.tar.gz
+          curl -sL https://github.com/DioxusLabs/dioxus/releases/download/v0.7.10/dx-x86_64-unknown-linux-gnu.sha256 | grep 'dx-x86_64-unknown-linux-gnu.tar.gz$' | sha256sum -c -
+          tar -xzf dx-x86_64-unknown-linux-gnu.tar.gz
+          sudo mv dx /usr/local/bin/dx
       - name: DX Build
         env:
           DIOXUS_PUBLIC_DIR: public
-        run: dx build --release
+        run: dx build --release --debug-symbols=false
+
+  build-docker:
+    name: Build Docker Image
+    if: inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore patched manifests
+        id: download-cargo
+        uses: actions/cache/restore@v4
+        with:
+          key: release-manifests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            Cargo.toml
+            Cargo.lock
+            crates/**/Cargo.toml
+            crates/**/Cargo.lock
+          fail-on-cache-miss: false
+        continue-on-error: true
+
+      - name: Verify Patched Cargo.toml
+        if: inputs.require-patched-cargo && steps.download-cargo.outputs.cache-hit != 'true'
+        run: |
+          echo "::error::Patched Cargo.toml is required but was not found. Use \"Re-run all jobs\"."
+          exit 1
+
+      - name: Capture package version
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+          echo "PKG_VERSION=${version:-0.0.0}" >> "$GITHUB_ENV"
+
+      - name: Normalize manifest for build cache
+        run: |
+          sed -i '0,/^version = ".*"/s/^version = ".*"/version = "0.0.0"/' Cargo.toml
+          awk -v crate="${{ github.event.repository.name }}" '$0=="name = \"" crate "\""{f=1} f&&/^version = /{sub(/version = ".*"/, "version = \"0.0.0\""); f=0} {print}' Cargo.lock > Cargo.lock.tmp && mv Cargo.lock.tmp Cargo.lock
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker Image
+        uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: site:build
+          build-args: |
+            PKG_VERSION=${{ env.PKG_VERSION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,compression=zstd,compression-level=3
+
+      - name: Save Docker Image
+        run: docker save site:build -o /tmp/docker-image.tar
+
+      - name: Upload Docker Image Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: /tmp/docker-image.tar
+          retention-days: 3

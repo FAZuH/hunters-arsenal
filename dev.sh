@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Development helper script
 # Usage: ./dev.sh [command1] [command2] ...
@@ -52,6 +52,10 @@ dev_desc() {
 }
 
 # --- Project config ---
+# Guarded rm for destructive ops (house rule: every rm goes through rm-safe).
+# shellcheck source=scripts/lib/rm-safe.sh
+source "${SCRIPT_DIR}/scripts/lib/rm-safe.sh"
+
 # Optional dev.conf files set env vars for core commands. Same locations and
 # precedence as modules (scripts/dev.conf, dev/dev.conf, dev.conf; last wins),
 # but loaded before core commands so help text can reflect the config.
@@ -63,8 +67,13 @@ load_config() {
         for f in ${SCRIPT_DIR}/${pat}; do
             [ -f "$f" ] || continue
             inf "Loading config: ${f#"${SCRIPT_DIR}/"}"
-            # shellcheck disable=SC1090 # modules are discovered at runtime
-            source "$f"
+            # shellcheck disable=SC1090 # config is discovered at runtime
+            # Same rule as discover_modules: one bad file must not take dev.sh
+            # down, and this runs first, so an unguarded failure here would stop
+            # the module pass from ever running.
+            if ! source "$f"; then
+                wrn "config failed to load, skipping: ${f#"${SCRIPT_DIR}/"}"
+            fi
         done
         shopt -u nullglob
     done
@@ -83,7 +92,7 @@ dev_desc format "Format code with \"cargo +nightly fmt --all\""
 
 cmd_lint() {
     inf "Linting code..."
-    cargo clippy --all-targets --all-features --no-deps --fix --allow-dirty
+    cargo clippy --workspace --all-targets --all-features --no-deps --fix --allow-dirty
     cmd_lint_shell
     scs "Linting completed"
 }
@@ -101,7 +110,7 @@ dev_desc lint-shell "bash -n + shellcheck + rm-safe guard tests on dev.sh and sc
 
 cmd_test() {
     inf "Running tests..."
-    cargo test --all-features --no-fail-fast
+    cargo test --workspace --all-targets --all-features --no-fail-fast
     scs "Tests completed"
 }
 dev_desc test "Run tests with \"cargo test --all-features --no-fail-fast\""
@@ -146,6 +155,19 @@ cmd_docs() {
         npm install -g @mermaid-js/mermaid-cli
     fi
 
+    # mermaid-cli 12 uses puppeteer, whose bundled chrome-headless-shell is
+    # often missing or the wrong version; prefer an installed system browser.
+    local browser candidate
+    for candidate in chromium chromium-browser google-chrome google-chrome-stable; do
+        if command -v "$candidate" &> /dev/null; then
+            browser="$(command -v "$candidate")"
+            break
+        fi
+    done
+    if [ -n "$browser" ]; then
+        export PUPPETEER_EXECUTABLE_PATH="$browser"
+    fi
+
     # Create output directory
     mkdir -p docs/diagrams
 
@@ -156,7 +178,7 @@ cmd_docs() {
         if [ -f "$file" ]; then
             filename=$(basename "$file" .mmd)
             inf "Compiling $filename.mmd..."
-            mmdc -i "$file" -o "docs/diagrams/${filename}.png" -b transparent -s 4 --width 3840 --height 2160
+            mmdc -i "$file" -o "docs/diagrams/${filename}.png" -b transparent -s 4 --size 3840
         fi
     done
 
@@ -221,7 +243,15 @@ discover_modules() {
             [ -f "$f" ] || continue
             inf "Loading module: $(basename "$f")"
             # shellcheck disable=SC1090 # modules are discovered at runtime
-            source "$f"
+            # A module that fails to load must not take dev.sh down with it:
+            # the remaining modules and every built-in command still work, and
+            # the missing name is the only thing the agent has to act on.
+            # A module that calls `exit` at load time still ends the script -
+            # that is the shell, not this guard, so a module must not exit
+            # outside its own command function.
+            if ! source "$f"; then
+                wrn "module failed to load, skipping: $f"
+            fi
         done
         shopt -u nullglob
     done
