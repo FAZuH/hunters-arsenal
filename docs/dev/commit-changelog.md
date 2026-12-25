@@ -1,220 +1,137 @@
 # Commit & Changelog Conventions
 
-## `changelog:` body key
-
-Only commits with a `changelog:` line in the body appear in the release notes.
-The value becomes the changelog entry text.
-
-```
-feat: Add batch processing
-
-changelog: Added batch processing for large datasets
-```
-
-Commits without `changelog:` are **silently excluded** from the changelog.
-Use this for refactors, CI changes, dev tooling, or any internal-only work.
-
-### When to use `changelog:` — two audiences
-
-The definition of "user-facing" depends on your project's audience:
-
-- **Developers (library / crate)** — your users are other developers. Add
-  `changelog:` when the change affects the public API, adds new features,
-  improves performance, or fixes bugs. Skip internal refactors, test
-  additions, CI changes, or dev documentation.
-
-- **App consumers (binary)** — your users are end users of the application.
-  Add `changelog:` for UI changes, new features, performance improvements,
-  bug fixes, or user-facing documentation. Skip refactors, developer
-  tooling, internal docs, CI, or test-only changes.
-
-| Audience    | `changelog:` (include)                      | No key (exclude)                   |
-|-------------|---------------------------------------------|------------------------------------|
-| Developer   | API changes, new features, perf, bug fixes  | Refactors, CI, dev docs, tests     |
-| App user    | UI changes, new features, perf, bug fixes   | Refactors, CI, dev tooling, tests  |
-
-## Writing a public changelog entry
-
-The `changelog:` value becomes the entry **verbatim** in the release notes.
-Write it as a complete, user-facing statement about what shipped.
-
-### Voice and tense
-
-Start with the verb, in the **past tense**:
-
-- `Added ...`, `Fixed ...`, `Improved ...`, `Removed ...`
-
-Keep the tense consistent. Do not mix in the imperative form used in commit
-subjects (`Add ...`, `Fix ...`) — the entry reports what was done, it does not
-instruct the reader.
-
-### Sentence structure
-
-- One line, sentence case, no trailing period.
-- Verb first, then the user-visible outcome.
-- Keep it short — aim for under 120 characters.
-- Inline markdown is allowed: backticks for endpoints, paths, and flags.
-
-```
-feat(api): add user search endpoint
-
-changelog: Added a `/api/users/search` endpoint with pagination
-```
-
-Not:
-
-```
-changelog: search users endpoint /api/users/search pagination added
-```
-
-### Content rules
-
-Describe the **outcome**, not the implementation:
-
-- Say what the user can now do or see.
-- No function names, internal identifiers, or code structure.
-- No commit hashes, PR numbers, or issue references.
-- No jargon unless the audience already uses it.
-
-| Do                                            | Don't                                      |
-|-----------------------------------------------|--------------------------------------------|
-| Added batch processing for large datasets     | Add batch processing (refactored engine.rs)|
-| Fixed null pointer crash in the parser        | fix null crash, closes #42                 |
-| Improved startup time by 40%                  | Perf improvements to startup               |
-
-### Breaking changes
-
-Declare breaking changes with a conventional `BREAKING CHANGE:` footer in the
-commit body. It renders under a "Breaking Changes" section regardless of the
-entry text. Pair it with a `chore!(major)` subject when the version must bump
-major.
-
-```
-feat(config): switch to YAML config files
-
-changelog: Switched configuration to YAML files
-BREAKING CHANGE: The legacy JSON config format is no longer supported
-```
+The changelog is generated from your commits automatically. Generation uses
+the stock `conventional-changelog-conventionalcommits` preset. The only
+custom behavior in `.config.cjs` is the version bump logic.
 
 ## Commit message format
 
-Follow [Conventional Commits](https://www.conventionalcommits.org/):
+Write commits in [Conventional Commits](https://www.conventionalcommits.org/)
+format:
 
 ```
 <type>(<scope>): <subject>
 ```
 
-- **type** — `feat`, `fix`, `perf`, `docs`, `refactor`, `test`, `ci`, `chore`,
-  `style`, `build`, `revert`
-- **scope** — optional; reflects the area of the codebase being changed
-- **subject** — not used in the changelog; kept short and technical
+- `type` — the type of change (see below)
+- `scope` — optional; the part of the codebase you changed
+- `subject` — a short description of the change
 
-```
-feat(config): Add support for YAML config files
+The type decides the changelog section. The scope shows in the entry. The
+subject becomes the entry text.
 
-changelog: Added YAML config file support
-fix(parser): Handle null values gracefully
-
-changelog: Fixed null pointer crash in parser
-```
-
-### Bump control
-
-Bump type is controlled by the commit subject, independent of `changelog:`:
-
-| Subject                  | Bump    |
-|--------------------------|---------|
-| `chore!(major): ...`     | major   |
-| `chore!(minor): ...`     | minor   |
-| everything else          | patch   |
-
-Workspace members are bumped independently based on **file path changes**
-under `crates/<member>/`, not commit scope. The CI runs `git diff` since the
-last tag to detect which member directories have changes. Commit scope is a
-human-readable convention and has no effect on bump logic.
-
-### Commit body overrides
-
-Additional fields in the commit body modify how entries appear in the
-changelog:
+Example:
 
 ```
 feat(api): add user search endpoint
-
-scope: Users
-changelog: New `/api/users/search` endpoint with pagination
+fix(parser): handle empty input
 ```
 
-- **`scope:`** — overrides the changelog section/group for this entry.
-  Defaults to the commit type label (e.g., "New Features", "Bug Fixes").
-- **`changelog:`** — the changelog entry text. Required for inclusion.
+## Which commits appear
 
-## PR-level overrides
+These types create changelog entries:
 
-Add sections to any **maintainer-authored PR comment** (not the PR body) to
-override auto-detection. The bot picks up the latest maintainer comment
-containing overrides.
+| Type | Section heading | Meaning |
+|------|-----------------|---------|
+| `feat` | Features | A new user-facing feature |
+| `fix` | Bug Fixes | A bug fix |
+| `perf` | Performance Improvements | A performance improvement |
+| `revert` | Reverts | A reverted change |
 
-### `## Bump` — manual version bumps
-
-```
-## Bump
-natmap: minor
-auto-discover: patch
-```
-
-Each line: `<scope>: <major|minor|patch>`. Overrides the automatic
-scope-based detection for workspace crate bumps.
-
-### `## Override Changelog` — full changelog replacement
+These types do NOT create entries:
 
 ```
-## Override Changelog
-### Breaking Changes
-- Dropped support for legacy config format (v1)
-
-### New Features
-- Added multi-threaded file watcher
-- New `--watch` flag for live reload
+docs, style, chore, refactor, test, build, ci
 ```
 
-Replaces the entire auto-generated changelog. Also skips the TriPSs
-generation entirely.
+The exclusion is intentional. These commits appear often, and including
+them hides the user-facing entries.
 
-Both sections are optional and can be used together in the same comment.
-`## Bump` controls the version bump table; `## Override Changelog` replaces
-the generated changelog text. Each overrides its respective auto-detection.
-If neither is present, the system falls back to auto-detection.
+## Bump control
 
-## `version-title` — release header title
+A manual release dispatch picks the bump (`patch`, `minor` or `major`), and
+the release uses that input. A local preview without `--bump` derives the
+bump from the commit subject:
 
-Optionally give a release a short title that appears next to the version in
-the changelog header:
+| Subject | Bump |
+|---------|------|
+| `chore!(major): ...` | major |
+| `chore!(minor): ...` | minor |
+| anything else | patch |
 
+Example: `chore!(major): drop the legacy config format` previews the next
+major version but creates no entry.
+
+A visible commit can also declare a breaking change. Add `!` after the type,
+or add a `BREAKING CHANGE:` footer to the body. The changelog then shows the
+entry under a "Breaking Changes" section.
+
+In Rust projects, workspace members (crates) are bumped independently. The
+Rust release workflow detects changed members by file path under
+`crates/<member>/`, not by commit scope. Commit scope is a human-readable
+convention. It has no effect on the bump logic.
+
+## Per-repo changelog mode
+
+Each project chooses how its CHANGELOG.md is maintained. Create a
+`.github/changelog-mode` file in the project repo. The file holds one word:
+`auto` or `manual`. A missing file means `auto`.
+
+**auto** (default) — the release workflow regenerates CHANGELOG.md from the
+commits and includes it in the release commit it brings back to main by PR.
+
+**manual** — the release workflow does NOT generate CHANGELOG.md. On
+release, it renames the topmost `## [Unreleased]` section to
+`## <version> (<date>)` and includes the change in the release commit. The
+GitHub release body and the Discord embed read the renamed section. The bump
+is the one chosen at dispatch and the tag is created in the same run. The
+preview script materializes the same section, so you can check the release
+body before releasing.
+
+If the topmost section is not `## [Unreleased]` (or the file has none), the
+tooling inserts one before materializing it. The inserted section is then
+renamed in the same release, so the release body is just the version heading;
+it never shows a previous release's notes. Add and populate a
+`## [Unreleased]` section during development so the preview and release body
+carry the real entries.
+
+The file is project-local. `sync.sh` never ships it, and never pulls it.
+
+## Previewing the next release
+
+The release tooling posts no preview comment on pull requests. Run the
+preview script instead:
+
+```sh
+npm ci --prefix .github   # once: installs the pinned dependencies
+node .github/scripts/release-preview.cjs
 ```
-## 0.1.5: Some features & bug fixes (2026-08-02)
+
+The script prints the next version and the changelog body the release will
+publish. The Rust, Python, TypeScript and release module release workflows
+all run the same script, so their previews and releases cannot drift apart.
+
+By default the range is the latest `v*` tag up to `HEAD`. Useful flags:
+
+```sh
+node .github/scripts/release-preview.cjs --from origin/main    # only what this branch adds
+node .github/scripts/release-preview.cjs --bump minor          # force the bump type
+node .github/scripts/release-preview.cjs --tag v2.0.0          # force the version
+node .github/scripts/release-preview.cjs --body-file notes.md  # replace the body
+node .github/scripts/release-preview.cjs --json                # machine-readable output
 ```
 
-instead of the default:
+`--bump` replaces the old `## Bump` PR comment override and `--body-file`
+replaces `## Override Changelog`. The flags apply in both modes. In `manual`
+mode the body is the `[Unreleased]` section renamed to
+`## <version> (<date>)`.
 
-```
-## 0.1.5 (2026-08-02)
-```
+## Generated vs manual
 
-Create `.github/version-title` in the project repo with the title as the
-first non-empty line:
-
-```
-Some features & bug fixes
-```
-
-- **Version not included** — the version is still auto-bumped from commits.
-  The file holds only the title text.
-- **Optional per project** — projects without the file (or with an empty
-  file) keep the plain `## 0.1.5 (2026-08-02)` header.
-- **Applies to the newest release only** — previously released entries are
-  left untouched.
-- The title is picked up automatically by both the PR changelog preview and
-  the release changelog, so commit the file on the branch that will be
-  released.
-- The file is project-local: `sync.sh` never touches it.
+| Aspect | auto | manual |
+|--------|------|--------|
+| CHANGELOG.md | generated and committed by the release | hand-written; `[Unreleased]` header renamed to version + date by the release |
+| GitHub release body | generated changelog | renamed `[Unreleased]` section (version + date) |
+| Discord embed | generated changelog | renamed `[Unreleased]` section (version + date) |
+| Preview | `release-preview.cjs` output | `release-preview.cjs` materialized body |
+| Version bump and tag | dispatch bump input, automatic tag | dispatch bump input, automatic tag |
