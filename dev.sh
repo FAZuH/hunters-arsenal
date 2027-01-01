@@ -2,7 +2,7 @@
 
 # Development helper script
 # Usage: ./dev.sh [command1] [command2] ...
-#   commands: format | lint | test | build | dev [port] | docs | all | help
+#   commands: format | lint | test | build | dev [port] | ci | ci-format | ci-test | ci-build | docs | all | help
 #   plus any commands provided by modules (dev-*.sh, dev/*.sh, scripts/dev-*.sh)
 #   Multiple commands can be specified and will execute left to right
 
@@ -114,6 +114,50 @@ cmd_test() {
     scs "Tests completed"
 }
 dev_desc test "Run tests with \"cargo test --all-features --no-fail-fast\""
+
+cmd_ci_format() {
+    inf "Checking format..."
+    cargo +nightly fmt --all -- --check
+    scs "Format check passed"
+}
+
+cmd_ci_test() {
+    inf "Building Tailwind CSS..."
+    tailwindcss -i input.css -o assets/tailwind.css
+    inf "Running Cargo check..."
+    cargo check --features server
+    inf "Linting code..."
+    cargo clippy --all-features --all-targets --no-deps -- -D warnings
+    inf "Building docs..."
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features server
+    inf "Running tests..."
+    cargo test --features server --no-fail-fast
+    scs "Test checks passed"
+}
+
+cmd_ci_build() {
+    inf "Building Tailwind CSS..."
+    tailwindcss -i input.css -o assets/tailwind.css
+    inf "Running Cargo check..."
+    cargo check --all-features
+    inf "Linting code..."
+    cargo clippy --all-features --all-targets --no-deps -- -D warnings
+    inf "Building release with dx..."
+    DIOXUS_PUBLIC_DIR=public dx build --release --debug-symbols=false
+    scs "Build checks passed"
+}
+
+cmd_ci() {
+    inf "Running CI checks..."
+    cmd_ci_format
+    cmd_ci_test
+    cmd_ci_build
+    scs "CI checks completed"
+}
+dev_desc ci "Run the same checks as CI"
+dev_desc ci-format "Check formatting with \"cargo +nightly fmt --all -- --check\""
+dev_desc ci-test "Run CI test checks with \"cargo test --features server --no-fail-fast\""
+dev_desc ci-build "Run CI build checks with \"dx build --release --debug-symbols=false\""
 
 cmd_build() {
     inf "Building release..."
@@ -271,6 +315,7 @@ Examples:
   ./dev.sh lint                    # Run linter
   ./dev.sh test                    # Run tests
   ./dev.sh build                   # Build release
+  ./dev.sh ci                      # Run the same checks as CI
 EOF
     if [ -n "${DEV_BINARY:-}" ]; then
         printf '  ./dev.sh dev                     # Build + run %s\n' "${DEV_BINARY}"

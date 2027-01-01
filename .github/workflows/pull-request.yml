@@ -3,21 +3,19 @@ name: PR Checks
 on:
   workflow_call:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  merge_group:
-    branches: [main, development]
 
-# The release calls this workflow: github.workflow is then the caller's name,
-# and a release run must not be cancelled.
+permissions:
+  contents: read
+
+# The release and scheduled CI call this workflow: github.workflow is then the
+# caller's name, and a caller's run must not be cancelled.
 concurrency:
-  group: pr-checks-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pr-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   format:
     name: Format
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +23,10 @@ jobs:
         with:
           components: rustfmt
       - name: Check Format
-        run: cargo +nightly fmt --all -- --check
+        run: ./dev.sh ci-format
 
   test:
     name: Test
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,20 +39,9 @@ jobs:
           curl -sLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
           chmod +x tailwindcss-linux-x64
           sudo mv tailwindcss-linux-x64 /usr/local/bin/tailwindcss
-      - name: Build Tailwind CSS
-        run: tailwindcss -i input.css -o assets/tailwind.css
-      - name: Cargo check
-        run: cargo check --features server
-      - name: Clippy
-        run: cargo clippy --all-features --all-targets --no-deps -- -D warnings
-      - name: Check Docs
-        run: cargo doc --workspace --no-deps --features server
-        env:
-          RUSTDOCFLAGS: -D warnings
-      - name: Run Tests
-        run: cargo test --features server --no-fail-fast
+      - name: Run CI checks
+        run: ./dev.sh ci-test
 
   build:
     name: Build
-    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/build.yml
